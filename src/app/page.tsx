@@ -1,5 +1,5 @@
-import { HelloWorldBoard } from "@/components/hello-world-board";
+import { Screen } from "@/components/screen";
 
 export default function Home() {
-  return <HelloWorldBoard />;
+  return <Screen />;
 }

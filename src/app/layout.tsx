@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Challange Controlling Panel | Sheikh Fareed Auliya Da'wa College",
+  title: "Date Challange '26 | Odamala Mahallu",
   description:
     "Challange Controlling Panel for Sheikh Fareed Auliya Da'wa College, Odamala.",
 };

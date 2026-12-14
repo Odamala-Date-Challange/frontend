@@ -5,11 +5,11 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { FingerAccessIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 
-export function HelloWorldBoard() {
+export function Screen() {
   return (
     <main className="flex min-h-screen w-full flex-col bg-white text-black lg:flex-row">
-      {/* Left Content Column */}
-      <section className="flex flex-1 flex-col justify-between px-8 py-10 sm:px-14 sm:py-12 lg:px-16 lg:py-14">
+      {/* Left Content Column (Full Mobile Stack on < lg) */}
+      <section className="flex flex-1 flex-col justify-between gap-8 px-6 py-8 sm:px-14 sm:py-12 lg:gap-0 lg:px-16 lg:py-14">
         {/* Top Institution Name */}
         <div className="space-y-1">
           <p className="text-lg font-medium leading-snug tracking-tight sm:text-xl">
@@ -25,8 +25,8 @@ export function HelloWorldBoard() {
         </div>
 
         {/* Center Title & Login Button */}
-        <div className="my-14 lg:my-0">
-          <h1 className="font-sans text-4xl font-bold leading-[1.06] tracking-[-0.03em] text-black sm:text-5xl lg:text-[3.5rem]">
+        <div>
+          <h1 className="font-sans text-[2.75rem] font-bold leading-[1.06] tracking-[-0.03em] text-black sm:text-5xl lg:text-[3.5rem]">
             Challange
             <br />
             Controlling
@@ -34,10 +34,10 @@ export function HelloWorldBoard() {
             Panel
           </h1>
 
-          <div className="mt-8">
+          <div className="mt-7 lg:mt-8">
             <Button
               type="button"
-              className="h-12 w-52 justify-between rounded-xl bg-[#D14309] px-5 text-base font-medium text-white shadow-none hover:bg-[#B83906]"
+              className="h-12 w-full justify-between rounded-xl bg-[#D14309] px-5 text-base font-medium text-white shadow-none hover:bg-[#B83906] lg:w-52"
             >
               <span>Login</span>
               <HugeiconsIcon
@@ -49,21 +49,33 @@ export function HelloWorldBoard() {
           </div>
         </div>
 
+        {/* Mobile Square Poster Card */}
+        <div className="relative aspect-square w-full overflow-hidden rounded-2xl lg:hidden">
+          <Image
+            src="/Image/icon.jpg"
+            alt="Sheikh Fareed Auliya Da'wa College, Odamala"
+            fill
+            priority
+            sizes="(max-width: 1024px) 100vw, 0px"
+            className="object-cover object-center"
+          />
+        </div>
+
         {/* Bottom Credit */}
-        <div className="text-sm leading-tight text-neutral-800">
-          <p>Created by</p>
-          <p className="font-bold text-black">dezignmvs</p>
+        <div className="text-center text-sm leading-tight text-neutral-800 lg:text-left">
+          <span>Created by </span>
+          <span className="font-bold text-black lg:block">dezignmvs</span>
         </div>
       </section>
 
-      {/* Right Poster Image */}
-      <aside className="relative h-80 w-full shrink-0 lg:h-auto lg:min-h-screen lg:w-[36%]">
+      {/* Desktop Right Poster Image */}
+      <aside className="relative hidden shrink-0 lg:block lg:min-h-screen lg:w-[36%]">
         <Image
           src="/Image/web_date.jpg"
           alt="Sheikh Fareed Auliya Da'wa College, Odamala"
           fill
           priority
-          sizes="(max-width: 1024px) 100vw, 36vw"
+          sizes="(min-width: 1024px) 36vw, 0px"
           className="object-cover object-center"
         />
       </aside>
