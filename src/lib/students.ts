@@ -1,3 +1,5 @@
+import { apiRequest } from "@/lib/api-client";
+
 export interface StudentEntry {
   id: number;
   admissionNo: string;
@@ -10,61 +12,48 @@ export interface StudentEntry {
 
 const STUDENTS_KEY = "challange_students";
 
-export function getStudents(): StudentEntry[] {
-  if (typeof window === "undefined") return [];
+export async function getStudents(): Promise<StudentEntry[]> {
+  const { students } = await apiRequest<{ students: StudentEntry[] }>("/api/students");
+  if (typeof window === "undefined") return students;
   try {
     const raw = window.localStorage.getItem(STUDENTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as StudentEntry[]) : [];
+    const legacy = raw ? JSON.parse(raw) as StudentEntry[] : [];
+    if (!Array.isArray(legacy) || !legacy.length) return students;
+    const known = new Set(students.map((student) => student.admissionNo.trim().toLowerCase()));
+    const imported = new Set<number>();
+    const merged = [...students];
+    for (const item of legacy) {
+      if (!item || !item.admissionNo) continue;
+      if (known.has(item.admissionNo.trim().toLowerCase())) { imported.add(item.id); continue; }
+      try {
+        const saved = await addStudent({ name: item.name, phoneNumber: item.phoneNumber ?? "", studentClass: item.studentClass, admissionNo: item.admissionNo, roles: item.roles ?? [] });
+        merged.push(saved);
+        known.add(item.admissionNo.trim().toLowerCase());
+        imported.add(item.id);
+      } catch { /* Keep failed imports in localStorage to retry later. */ }
+    }
+    const remaining = legacy.filter((item) => !imported.has(item.id));
+    if (remaining.length) window.localStorage.setItem(STUDENTS_KEY, JSON.stringify(remaining));
+    else window.localStorage.removeItem(STUDENTS_KEY);
+    return merged;
   } catch {
-    return [];
+    return students;
   }
 }
 
-export function addStudent(entry: {
-  name: string;
-  phoneNumber: string;
-  studentClass: string;
-  admissionNo: string;
-}): StudentEntry {
-  const existing = getStudents();
-  const nextId =
-    existing.length > 0 ? Math.max(...existing.map((s) => s.id)) + 1 : 1;
-  const created: StudentEntry = {
-    id: nextId,
-    name: entry.name,
-    phoneNumber: entry.phoneNumber,
-    studentClass: entry.studentClass,
-    admissionNo: entry.admissionNo,
-    createdAt: new Date().toISOString(),
-  };
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(
-      STUDENTS_KEY,
-      JSON.stringify([created, ...existing])
-    );
-  }
-  return created;
+export async function addStudent(entry: {
+  name: string; phoneNumber: string; studentClass: string; admissionNo: string; roles?: string[];
+}): Promise<StudentEntry> {
+  const result = await apiRequest<{ student: StudentEntry }>("/api/students", { method: "POST", body: JSON.stringify(entry) });
+  return result.student;
 }
 
-export function removeStudent(id: number): StudentEntry[] {
-  const updated = getStudents().filter((s) => s.id !== id);
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(STUDENTS_KEY, JSON.stringify(updated));
-  }
-  return updated;
+export async function removeStudent(id: number): Promise<StudentEntry[]> {
+  await apiRequest<{ deleted: number }>(`/api/students/${id}`, { method: "DELETE" });
+  return getStudents();
 }
 
-export function updateStudentRoles(
-  id: number,
-  roles: string[]
-): StudentEntry[] {
-  const updated = getStudents().map((s) =>
-    s.id === id ? { ...s, roles } : s
-  );
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(STUDENTS_KEY, JSON.stringify(updated));
-  }
-  return updated;
+export async function updateStudentRoles(id: number, roles: string[]): Promise<StudentEntry[]> {
+  await apiRequest<{ student: StudentEntry }>(`/api/students/${id}/roles`, { method: "PUT", body: JSON.stringify({ roles }) });
+  return getStudents();
 }

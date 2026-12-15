@@ -42,7 +42,7 @@ export function LoginForm() {
     setError(null);
   }
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
 
@@ -59,8 +59,15 @@ export function LoginForm() {
 
     const normalizedCode = trimmedUser.toLowerCase();
     const normalizedPhone = password.replace(/\D/g, "");
-    const challengeTypes = getChallengeTypes();
-    const match = getStudents().flatMap((entry) => {
+    let challengeTypes: Awaited<ReturnType<typeof getChallengeTypes>>;
+    let students: Awaited<ReturnType<typeof getStudents>>;
+    try {
+      [students, challengeTypes] = await Promise.all([getStudents(), getChallengeTypes()]);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not connect to the account database.");
+      return;
+    }
+    const match = students.flatMap((entry) => {
       if (
         !normalizedPhone ||
         entry.phoneNumber?.replace(/\D/g, "") !== normalizedPhone

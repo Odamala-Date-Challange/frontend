@@ -80,35 +80,30 @@ export function StudentDashboardView() {
       return;
     }
 
-    const currentStudent = getStudents().find(
-      (entry) => entry.id === session.studentId
-    );
-    if (!currentStudent) {
-      clearSession();
-      router.replace("/login");
-      return;
-    }
-
-    const currentTypes = getChallengeTypes();
-    const currentType =
-      currentTypes.find((type) => type.id === session.challengeTypeId) ??
-      currentTypes.find((type) =>
-        (currentStudent.roles ?? []).includes(type.name)
-      ) ??
-      null;
-    setStudent(currentStudent);
-    setActiveChallengeType(currentType);
-    setChallengeTypes(currentTypes);
-    void getBookings(currentStudent.id)
-      .then((currentBookings) => {
+    void (async () => {
+      try {
+        const [currentStudents, currentTypes] = await Promise.all([getStudents(), getChallengeTypes()]);
+        if (!isActive) return;
+        const currentStudent = currentStudents.find((entry) => entry.id === session.studentId);
+        if (!currentStudent) {
+          clearSession();
+          router.replace("/login");
+          return;
+        }
+        const currentType =
+          currentTypes.find((type) => type.id === session.challengeTypeId) ??
+          currentTypes.find((type) => (currentStudent.roles ?? []).includes(type.name)) ?? null;
+        setStudent(currentStudent);
+        setActiveChallengeType(currentType);
+        setChallengeTypes(currentTypes);
+        const currentBookings = await getBookings(currentStudent.id);
         if (isActive) setBookings(currentBookings);
-      })
-      .catch((error: unknown) => {
-        if (isActive) toast.error(error instanceof Error ? error.message : "Could not load your bookings.");
-      })
-      .finally(() => {
+      } catch (error) {
+        if (isActive) toast.error(error instanceof Error ? error.message : "Could not load your account data.");
+      } finally {
         if (isActive) setChecked(true);
-      });
+      }
+    })();
     return () => { isActive = false; };
   }, [router]);
 

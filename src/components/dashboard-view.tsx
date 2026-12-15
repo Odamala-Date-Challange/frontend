@@ -92,14 +92,9 @@ export function DashboardView() {
   const [backendChecking, setBackendChecking] = useState(false);
 
   useEffect(() => {
-    const current = getSession();
-    const initialStudents = getStudents();
-    const initialTypes = getChallengeTypes();
-    const savedWa =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(WHATSAPP_STORAGE_KEY)
-        : null;
-    void Promise.resolve().then(() => {
+    let isActive = true;
+    void (async () => {
+      const current = getSession();
       if (current?.loginType === "student") {
         router.replace("/student-dashboard");
         return;
@@ -108,12 +103,21 @@ export function DashboardView() {
         router.replace("/login");
         return;
       }
+      try {
+        const [initialStudents, initialTypes] = await Promise.all([getStudents(), getChallengeTypes()]);
+        if (!isActive) return;
+        const savedWa = typeof window !== "undefined" ? window.localStorage.getItem(WHATSAPP_STORAGE_KEY) : null;
+        setStudents(initialStudents);
+        setChallengeTypes(initialTypes);
+        setWhatsappLinkedAt(savedWa);
+      } catch (error) {
+        if (isActive) toast.error(error instanceof Error ? error.message : "Could not load database records.");
+      }
+      if (!isActive) return;
       setSession(current);
-      setStudents(initialStudents);
-      setChallengeTypes(initialTypes);
-      setWhatsappLinkedAt(savedWa);
       setChecked(true);
-    });
+    })();
+    return () => { isActive = false; };
   }, [router]);
 
   useEffect(() => {
@@ -142,7 +146,7 @@ export function DashboardView() {
     return () => { isActive = false; };
   }, [activeTab]);
 
-  function handleCreateChallengeType(e: React.FormEvent<HTMLFormElement>) {
+  async function handleCreateChallengeType(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!typeName.trim()) {
       toast.error("Please enter a challenge type name.");
@@ -152,20 +156,21 @@ export function DashboardView() {
       toast.error("Please enter a serial code.");
       return;
     }
-    const created = addChallengeType({
-      name: typeName.trim(),
-      serialCode: typeSerialCode.trim(),
-    });
-    setChallengeTypes((prev) => [created, ...prev]);
-    setTypeName("");
-    setTypeSerialCode("");
-    toast.success("Challenge type created!");
+    try {
+      const created = await addChallengeType({ name: typeName.trim(), serialCode: typeSerialCode.trim() });
+      setChallengeTypes((prev) => [created, ...prev]);
+      setTypeName("");
+      setTypeSerialCode("");
+      toast.success("Challenge type created!");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save challenge type."); }
   }
 
-  function handleDeleteChallengeType(id: number) {
-    const updated = removeChallengeType(id);
-    setChallengeTypes(updated);
-    toast.success("Challenge type deleted.");
+  async function handleDeleteChallengeType(id: number) {
+    try {
+      const updated = await removeChallengeType(id);
+      setChallengeTypes(updated);
+      toast.success("Challenge type deleted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete challenge type."); }
   }
 
   function handleConnectWhatsapp() {
@@ -191,32 +196,36 @@ export function DashboardView() {
     toast("QR code refreshed");
   }
 
-  function handleDeleteStudent(id: number) {
-    const updated = removeStudent(id);
-    setStudents(updated);
-    setSelectedStudentIds((ids) => ids.filter((selectedId) => selectedId !== id));
-    toast.success("Student removed.");
+  async function handleDeleteStudent(id: number) {
+    try {
+      const updated = await removeStudent(id);
+      setStudents(updated);
+      setSelectedStudentIds((ids) => ids.filter((selectedId) => selectedId !== id));
+      toast.success("Student removed.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete student."); }
   }
 
-  function handleToggleStudentRole(studentId: number, roleName: string) {
+  async function handleToggleStudentRole(studentId: number, roleName: string) {
     const target = students.find((s) => s.id === studentId);
     const currentRoles = target?.roles ?? [];
     const nextRoles = currentRoles.includes(roleName)
       ? currentRoles.filter((r) => r !== roleName)
       : [...currentRoles, roleName];
-    const updated = updateStudentRoles(studentId, nextRoles);
-    setStudents(updated);
+    try { setStudents(await updateStudentRoles(studentId, nextRoles)); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not update roles."); }
   }
 
-  function handleBulkDeleteStudents() {
-    let updated = students;
-    for (const id of selectedStudentIds) updated = removeStudent(id);
-    setStudents(updated);
-    setSelectedStudentIds([]);
-    toast.success("Selected students removed.");
+  async function handleBulkDeleteStudents() {
+    try {
+      let updated = students;
+      for (const id of selectedStudentIds) updated = await removeStudent(id);
+      setStudents(updated);
+      setSelectedStudentIds([]);
+      toast.success("Selected students removed.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete selected students."); }
   }
 
-  function handleBulkAssignRole() {
+  async function handleBulkAssignRole() {
     if (!bulkRole) {
       toast.error("Choose a category to assign.");
       return;
@@ -225,7 +234,8 @@ export function DashboardView() {
     for (const id of selectedStudentIds) {
       const student = updated.find((item) => item.id === id);
       if (!student) continue;
-      updated = updateStudentRoles(id, [...new Set([...(student.roles ?? []), bulkRole])]);
+      try { updated = await updateStudentRoles(id, [...new Set([...(student.roles ?? []), bulkRole])]); }
+      catch (error) { toast.error(error instanceof Error ? error.message : "Could not assign the selected role."); return; }
     }
     setStudents(updated);
     setSelectedStudentIds([]);

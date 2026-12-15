@@ -22,7 +22,7 @@ export function StudentForm() {
   const [studentClass, setStudentClass] = useState("");
   const [admissionNo, setAdmissionNo] = useState("");
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!name.trim()) {
@@ -45,12 +45,17 @@ export function StudentForm() {
       return;
     }
 
-    addStudent({
-      name: name.trim(),
-      phoneNumber: phoneNumber.trim(),
-      studentClass: studentClass.trim(),
-      admissionNo: admissionNo.trim(),
-    });
+    try {
+      await addStudent({
+        name: name.trim(),
+        phoneNumber: phoneNumber.trim(),
+        studentClass: studentClass.trim(),
+        admissionNo: admissionNo.trim(),
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save your details.");
+      return;
+    }
 
     toast.success("Form submitted successfully!");
     setName("");
