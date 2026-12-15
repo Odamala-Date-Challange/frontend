@@ -768,22 +768,27 @@ export function DashboardView() {
                             <span className="text-[11px] text-[#8E6B50]">{visibleChallengeBookings.length} shown</span>
                           </div>
                           {visibleChallengeBookings.length ? (
-                            <div className="divide-y divide-[#E9D6C1]">
+                            <div className="w-full divide-y divide-[#E9D6C1]">
+                              <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto_auto] gap-3 bg-[#FFF8EF] px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-[#9A7354] sm:grid">
+                                <span>Order and participant</span><span>Contact</span><span>Quantity</span><span>Payment</span><span>Delivery</span>
+                              </div>
                               {visibleChallengeBookings.map((booking) => {
                                 const student = students.find((entry) => entry.id === booking.studentId);
                                 const paid = booking.paymentStatus === "paid";
                                 const partial = booking.paymentStatus === "partially_paid";
                                 const delivered = booking.deliveryStatus === "delivered";
+                                const orderDate = new Date(booking.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
                                 return (
-                                  <article key={booking.id} className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto_auto] sm:items-center">
+                                  <article key={booking.id} className="grid w-full gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto_auto] sm:items-center">
                                     <div className="min-w-0">
-                                      <p className="truncate text-sm font-semibold text-[#351A0D]">{booking.name || student?.name || "Participant"}</p>
-                                      <p className="mt-1 truncate text-xs text-[#8E6B50]">{student?.admissionNo ? `Admission ${student.admissionNo} · ` : ""}{booking.address || "No address added"}</p>
+                                      <p className="truncate text-sm font-semibold text-[#351A0D]">Order #{booking.id} · {booking.name || student?.name || "Participant"}</p>
+                                      <p className="mt-1 truncate text-xs text-[#8E6B50]">{orderDate}{student?.admissionNo ? ` · Admission ${student.admissionNo}` : ""} · {booking.address || "No address added"}</p>
                                     </div>
                                     <div className="text-xs text-[#65452D]">
-                                      <p>{booking.phoneNo || "No phone number"}</p>
-                                      <p className="mt-1">{booking.packCount} {booking.packCount === 1 ? "pack" : "packs"}</p>
+                                      <p>Phone: {booking.phoneNo || "—"}</p>
+                                      <p className="mt-1">WhatsApp: {booking.whatsappNo || "—"}</p>
                                     </div>
+                                    <p className="text-xs font-medium text-[#65452D]">{booking.packCount} {booking.packCount === 1 ? "pack" : "packs"}</p>
                                     <span className={cn("w-fit rounded-full px-2.5 py-1 text-[10px] font-medium", paid ? "bg-emerald-100 text-emerald-800" : partial ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800")}>
                                       {paid ? "Paid" : partial ? `Partial · ₹${booking.paymentAmount ?? 0}` : "Pay later"}
                                     </span>
