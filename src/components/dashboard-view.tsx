@@ -64,7 +64,7 @@ const NAV_ITEMS = [
   { id: "home" as const, label: "Home", icon: Home01Icon },
   { id: "user" as const, label: "User", icon: UserIcon },
   { id: "whatsapp" as const, label: "WhatsApp", icon: WhatsappIcon },
-  { id: "backend" as const, label: "Backend", icon: Analytics01Icon },
+  { id: "backend" as const, label: "Chalange", icon: Analytics01Icon },
 ];
 
 export function DashboardView() {
