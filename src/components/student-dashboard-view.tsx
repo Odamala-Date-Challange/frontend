@@ -299,7 +299,9 @@ export function StudentDashboardView() {
     if (booking.paymentStatus === "partially_paid") return total + (booking.paymentAmount ?? 0);
     return total;
   }, 0);
-  const studentBookings = bookings.filter((booking) => booking.studentId === student.id);
+  const studentBookings = bookings.filter(
+    (booking) => booking.studentId === student.id && booking.challengeTypeId === activeChallengeType?.id,
+  );
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-[#FFF8ED] text-[#2D160C]">
