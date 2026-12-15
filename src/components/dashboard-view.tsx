@@ -50,10 +50,17 @@ import {
 import { cn } from "@/lib/utils";
 import { ChallengeBooking, getBookings } from "@/lib/bookings";
 import { addOwner, deleteOwner, getOwners, OwnerAccount } from "@/lib/owners";
+import {
+  connectWhatsapp,
+  getWhatsappStatus,
+  getWhatsappTemplate,
+  saveWhatsappTemplate,
+  sendWhatsappMessage,
+  stopWhatsappConnection,
+  WhatsappStatusResponse,
+} from "@/lib/whatsapp";
 
 type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "challenge" | "class-base";
-
-const WHATSAPP_STORAGE_KEY = "challange_whatsapp_connection";
 
 const NAV_ITEMS = [
   { id: "home" as const, label: "Home", icon: Home01Icon },
@@ -70,6 +77,8 @@ export function DashboardView() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [challengeMenuOpen, setChallengeMenuOpen] = useState(false);
   const [selectedClass, setSelectedClass] = useState<number | null>(null);
+  const [classBaseQuota, setClassBaseQuota] = useState<"mahall" | "individual">("mahall");
+  const [progressCategory, setProgressCategory] = useState<"mahall" | "individual">("mahall");
   const [openRoleDropdown, setOpenRoleDropdown] = useState<{
     studentId: number;
     top: number;
@@ -92,8 +101,21 @@ export function DashboardView() {
   const [ownerUsername, setOwnerUsername] = useState("");
   const [ownerPassword, setOwnerPassword] = useState("");
   const [ownerSaving, setOwnerSaving] = useState(false);
-  const [whatsappLinkedAt, setWhatsappLinkedAt] = useState<string | null>(null);
-  const [qrSeed, setQrSeed] = useState("challange-wa-session-1");
+  const [whatsappStatus, setWhatsappStatus] = useState<WhatsappStatusResponse>({
+    status: "disconnected",
+    qr: null,
+    connectedAt: null,
+    phoneNumber: null,
+    pushName: null,
+    lastError: null,
+  });
+  const [whatsappLoading, setWhatsappLoading] = useState(false);
+  const [whatsappTemplateImageUrl, setWhatsappTemplateImageUrl] = useState("");
+  const [whatsappTemplateMessage, setWhatsappTemplateMessage] = useState("");
+  const [whatsappTemplateUpdatedAt, setWhatsappTemplateUpdatedAt] = useState<string | null>(null);
+  const [whatsappTemplateSaving, setWhatsappTemplateSaving] = useState(false);
+  const [whatsappTestPhone, setWhatsappTestPhone] = useState("");
+  const [whatsappSendingTest, setWhatsappSendingTest] = useState(false);
 
   useEffect(() => {
     let isActive = true;
@@ -111,11 +133,9 @@ export function DashboardView() {
       try {
         const [initialStudents, initialTypes] = await Promise.all([getStudents(), getChallengeTypes()]);
         if (!isActive) return;
-        const savedWa = typeof window !== "undefined" ? window.localStorage.getItem(WHATSAPP_STORAGE_KEY) : null;
         setStudents(initialStudents);
         setChallengeTypes(initialTypes);
         setSelectedChallengeTypeId(null);
-        setWhatsappLinkedAt(savedWa);
         const bookingsByStudent = await Promise.allSettled(initialStudents.map((student) => getBookings(student.id)));
         if (!isActive) return;
         setChallengeBookings(bookingsByStudent.flatMap((result) => result.status === "fulfilled" ? result.value : []));
@@ -195,27 +215,118 @@ export function DashboardView() {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not remove owner account."); }
   }
 
-  function handleConnectWhatsapp() {
-    const now = new Date().toISOString();
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(WHATSAPP_STORAGE_KEY, now);
+  useEffect(() => {
+    if (activeTab !== "whatsapp" || !session?.isAdmin) return;
+    let isActive = true;
+    let previousStatus: WhatsappStatusResponse["status"] | null = null;
+
+    const syncWhatsapp = async (autoConnectIfDisconnected: boolean) => {
+      try {
+        let next = await getWhatsappStatus();
+        if (!isActive) return;
+        if (autoConnectIfDisconnected && next.status === "disconnected") {
+          next = await connectWhatsapp(false);
+          if (!isActive) return;
+        }
+        if (previousStatus && previousStatus !== "connected" && next.status === "connected") {
+          toast.success("WhatsApp device connected!");
+        }
+        previousStatus = next.status;
+        setWhatsappStatus(next);
+      } catch (error) {
+        if (isActive && autoConnectIfDisconnected) {
+          toast.error(error instanceof Error ? error.message : "Could not check WhatsApp status.");
+        }
+      }
+    };
+
+    void (async () => {
+      await syncWhatsapp(true);
+      try {
+        const template = await getWhatsappTemplate();
+        if (!isActive) return;
+        setWhatsappTemplateImageUrl(template.imageUrl);
+        setWhatsappTemplateMessage(template.message);
+        setWhatsappTemplateUpdatedAt(template.updatedAt);
+      } catch {
+        // Template may not be configured yet if DB is unavailable.
+      }
+    })();
+
+    const interval = window.setInterval(() => {
+      void syncWhatsapp(false);
+    }, 2500);
+
+    return () => {
+      isActive = false;
+      window.clearInterval(interval);
+    };
+  }, [activeTab, session?.isAdmin]);
+
+  async function handleStopWhatsappConnection() {
+    setWhatsappLoading(true);
+    try {
+      const next = await stopWhatsappConnection();
+      setWhatsappStatus(next);
+      toast.success("WhatsApp connection stopped.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not stop WhatsApp connection.");
+    } finally {
+      setWhatsappLoading(false);
     }
-    setWhatsappLinkedAt(now);
-    toast.success("WhatsApp device connected!");
   }
 
-  function handleDeleteWhatsappConnection() {
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(WHATSAPP_STORAGE_KEY);
+  async function handleRefreshQr() {
+    setWhatsappLoading(true);
+    try {
+      const next = await connectWhatsapp(true);
+      setWhatsappStatus(next);
+      toast("QR code refreshed");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not refresh WhatsApp QR code.");
+    } finally {
+      setWhatsappLoading(false);
     }
-    setWhatsappLinkedAt(null);
-    setQrSeed(`challange-wa-session-${Date.now()}`);
-    toast.success("WhatsApp connection deleted.");
   }
 
-  function handleRefreshQr() {
-    setQrSeed(`challange-wa-session-${Date.now()}`);
-    toast("QR code refreshed");
+  async function handleSaveWhatsappTemplate(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setWhatsappTemplateSaving(true);
+    try {
+      const saved = await saveWhatsappTemplate({
+        imageUrl: whatsappTemplateImageUrl.trim(),
+        message: whatsappTemplateMessage.trim(),
+      });
+      setWhatsappTemplateImageUrl(saved.imageUrl);
+      setWhatsappTemplateMessage(saved.message);
+      setWhatsappTemplateUpdatedAt(saved.updatedAt);
+      toast.success("WhatsApp message template saved.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save WhatsApp template.");
+    } finally {
+      setWhatsappTemplateSaving(false);
+    }
+  }
+
+  async function handleSendWhatsappTest(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!whatsappTestPhone.trim()) {
+      toast.error("Enter a phone number to send a test message.");
+      return;
+    }
+    setWhatsappSendingTest(true);
+    try {
+      await sendWhatsappMessage({
+        phoneNo: whatsappTestPhone.trim(),
+        imageUrl: whatsappTemplateImageUrl.trim(),
+        message: whatsappTemplateMessage.trim(),
+      });
+      toast.success("Test WhatsApp message sent!");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not send test message.");
+    } finally {
+      setWhatsappSendingTest(false);
+    }
   }
 
   async function handleDeleteStudent(id: number) {
@@ -306,20 +417,61 @@ export function DashboardView() {
   const pendingPackCount = totalPackCount - deliveredPackCount;
   const contributorCount = new Set(challengeBookings.map((booking) => booking.studentId)).size;
   const progressPercent = totalPackCount > 0 ? Math.round((deliveredPackCount / totalPackCount) * 100) : 0;
+  const challengeTypeNameById = new Map(challengeTypes.map((type) => [type.id, type.name.trim().toLowerCase()]));
+  const getBookingIncome = (booking: ChallengeBooking) =>
+    booking.paymentStatus === "paid"
+      ? booking.packCount * 500
+      : booking.paymentStatus === "partially_paid"
+        ? booking.paymentAmount ?? 0
+        : 0;
+  const mahallIncome = challengeBookings
+    .filter((booking) => (challengeTypeNameById.get(booking.challengeTypeId) ?? "").startsWith("mahall"))
+    .reduce((sum, booking) => sum + getBookingIncome(booking), 0);
+  const individualIncome = challengeBookings
+    .filter((booking) => (challengeTypeNameById.get(booking.challengeTypeId) ?? "").startsWith("individual"))
+    .reduce((sum, booking) => sum + getBookingIncome(booking), 0);
+  const totalIncome = challengeBookings.reduce((sum, booking) => sum + getBookingIncome(booking), 0);
+  const incomeGraphMax = Math.max(1, mahallIncome, individualIncome);
+  const progressBookings = challengeBookings.filter((booking) =>
+    (challengeTypeNameById.get(booking.challengeTypeId) ?? "").startsWith(progressCategory)
+  );
+  const progressBooked = progressBookings.reduce((sum, booking) => sum + booking.packCount, 0);
+  const progressDelivered = progressBookings
+    .filter((booking) => booking.deliveryStatus === "delivered")
+    .reduce((sum, booking) => sum + booking.packCount, 0);
+  const progressPaid = progressBookings
+    .filter((booking) => booking.paymentStatus === "paid")
+    .reduce((sum, booking) => sum + booking.packCount, 0);
+  const categoryProgressPercent = progressBooked > 0 ? Math.round((progressDelivered / progressBooked) * 100) : 0;
+  const deliveredArcLength = progressBooked > 0 ? 238.76 * (progressDelivered / progressBooked) : 0;
+  const paidArcLength = progressBooked > 0 ? 238.76 * (progressPaid / progressBooked) : 0;
   const todayBookings = challengeBookings
     .filter((booking) => todayDate && new Date(booking.createdAt).toDateString() === todayDate)
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
-  const todayHourlyPacks = Array.from({ length: 6 }, (_, hourBin) =>
-    todayBookings
-      .filter((booking) => Math.floor(new Date(booking.createdAt).getHours() / 4) === hourBin)
-      .reduce((sum, booking) => sum + booking.packCount, 0),
-  );
-  const analyticsMax = Math.max(4, Math.ceil(Math.max(0, ...todayHourlyPacks) / 4) * 4);
-  const chartPoints = todayHourlyPacks
-    .map((count, index) => `${index * 20},${90 - (count / analyticsMax) * 80}`)
-    .join(" ");
   const classNumberForStudent = (student: StudentEntry) => Number(student.studentClass.match(/\d+/)?.[0] ?? 0);
-  const selectedClassStudents = selectedClass === null ? [] : students.filter((student) => classNumberForStudent(student) === selectedClass);
+  const studentClassById = new Map(students.map((student) => [student.id, classNumberForStudent(student)]));
+  const classPackCounts = Array.from({ length: 10 }, (_, index) => {
+    const classNumber = index + 1;
+    return challengeBookings
+      .filter((booking) => studentClassById.get(booking.studentId) === classNumber)
+      .reduce((sum, booking) => sum + booking.packCount, 0);
+  });
+  const analyticsMax = Math.max(4, Math.ceil(Math.max(0, ...classPackCounts) / 4) * 4);
+  const chartPoints = classPackCounts
+    .map((count, index) => `${(index / 9) * 100},${90 - (count / analyticsMax) * 80}`)
+    .join(" ");
+  const classBaseMatchingTypeIds = new Set(
+    challengeTypes
+      .filter((type) => type.name.trim().toLowerCase().startsWith(classBaseQuota))
+      .map((type) => type.id)
+  );
+  const studentMatchesClassBaseQuota = (student: StudentEntry) =>
+    (student.roles ?? []).some((role) => role.trim().toLowerCase().startsWith(classBaseQuota));
+  const selectedClassStudents = selectedClass === null
+    ? []
+    : students.filter(
+        (student) => classNumberForStudent(student) === selectedClass && studentMatchesClassBaseQuota(student)
+      );
 
   if (!checked || !session) {
     return (
@@ -613,30 +765,85 @@ export function DashboardView() {
                         </div>
                       </div>
 
-                      {/* Pending */}
+                      {/* Total Income */}
                       <div className="flex flex-col justify-between rounded-2xl bg-[#F7DCC2] p-4">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-[#8F3D14]">
-                          <HugeiconsIcon
-                            icon={Clock01Icon}
-                            size={16}
-                            strokeWidth={1.75}
-                          />
-                          <span>Pending</span>
+                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#8F3D14]">
+                          <span className="flex items-center gap-2">
+                            <HugeiconsIcon
+                              icon={Analytics01Icon}
+                              size={16}
+                              strokeWidth={1.75}
+                            />
+                            <span>Total Income</span>
+                          </span>
                         </div>
-                        <div className="mt-4">
-                          <p className="text-3xl font-bold text-black">{pendingPackCount}</p>
-                          <p className="mt-0.5 text-xs text-neutral-600">
-                            not confirmed
+                        <div className="mt-3">
+                          <p className="text-2xl font-bold text-black">
+                            ₹{totalIncome.toLocaleString("en-IN")}
                           </p>
+                          <div className="mt-2.5 space-y-1.5">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center justify-between text-[10px] font-medium text-[#6F381A]">
+                                <span>Individual</span>
+                                <span>₹{individualIncome.toLocaleString("en-IN")}</span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/70">
+                                <div
+                                  className="h-full rounded-full bg-[#D14309]"
+                                  style={{ width: `${Math.round((individualIncome / incomeGraphMax) * 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                            <div className="space-y-0.5">
+                              <div className="flex items-center justify-between text-[10px] font-medium text-[#6F381A]">
+                                <span>Mahall</span>
+                                <span>₹{mahallIncome.toLocaleString("en-IN")}</span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/70">
+                                <div
+                                  className="h-full rounded-full bg-[#16A34A]"
+                                  style={{ width: `${Math.round((mahallIncome / incomeGraphMax) * 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
 
                     {/* Progress Donut Card */}
                     <div className="flex h-full flex-col justify-between rounded-2xl border border-neutral-200/70 bg-white p-5">
-                      <p className="text-sm font-semibold text-black">
-                        Challenge Progress
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-black">
+                          Challenge Progress
+                        </p>
+                        <div className="inline-flex rounded-lg bg-[#FFF3E3] p-0.5 text-[11px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => setProgressCategory("mahall")}
+                            className={cn(
+                              "rounded-md px-2.5 py-1 transition-colors",
+                              progressCategory === "mahall"
+                                ? "bg-[#D14309] text-white"
+                                : "text-[#8F3D14] hover:text-black"
+                            )}
+                          >
+                            Mahallu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setProgressCategory("individual")}
+                            className={cn(
+                              "rounded-md px-2.5 py-1 transition-colors",
+                              progressCategory === "individual"
+                                ? "bg-[#D14309] text-white"
+                                : "text-[#8F3D14] hover:text-black"
+                            )}
+                          >
+                            Individual
+                          </button>
+                        </div>
+                      </div>
 
                       <div className="my-auto flex flex-wrap items-center justify-center gap-6 py-4 sm:justify-start">
                         <div className="relative flex h-28 w-28 items-center justify-center">
@@ -653,21 +860,34 @@ export function DashboardView() {
                               stroke="#F3EFEA"
                               strokeWidth="12"
                             />
-                            <circle
-                              cx="50"
-                              cy="50"
-                              r="38"
-                              fill="none"
-                              stroke="#D14309"
-                              strokeWidth="12"
-                              strokeDasharray="238.76"
-                              strokeDashoffset={238.76 * (1 - progressPercent / 100)}
-                              strokeLinecap="round"
-                            />
+                            {paidArcLength > 0 && (
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="38"
+                                fill="none"
+                                stroke="#16A34A"
+                                strokeWidth="12"
+                                strokeDasharray={`${paidArcLength} 238.76`}
+                                strokeLinecap="round"
+                              />
+                            )}
+                            {deliveredArcLength > 0 && (
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="38"
+                                fill="none"
+                                stroke="#D14309"
+                                strokeWidth="12"
+                                strokeDasharray={`${deliveredArcLength} 238.76`}
+                                strokeLinecap="round"
+                              />
+                            )}
                           </svg>
                           <div className="absolute text-center">
                             <p className="text-lg font-bold leading-none text-black">
-                              {progressPercent}%
+                              {categoryProgressPercent}%
                             </p>
                             <p className="mt-0.5 text-[10px] text-neutral-500">
                               completed
@@ -678,11 +898,15 @@ export function DashboardView() {
                         <div className="space-y-2 text-xs text-neutral-600">
                           <div className="flex items-center gap-2">
                             <span className="h-2 w-2 rounded-full bg-[#D14309]" />
-                            <span>Delivered</span>
+                            <span>Delivered ({progressDelivered})</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="h-2 w-2 rounded-full bg-[#E6BE98]" />
-                            <span>Pending</span>
+                            <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
+                            <span>Paid ({progressPaid})</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="h-2 w-2 rounded-full bg-[#B98B64]" />
+                            <span>Booked ({progressBooked})</span>
                           </div>
                         </div>
                       </div>
@@ -738,7 +962,7 @@ export function DashboardView() {
                             size={15}
                             strokeWidth={1.75}
                           />
-                          <span>Today</span>
+                          <span>By Class</span>
                         </div>
                       </div>
 
@@ -752,18 +976,15 @@ export function DashboardView() {
                             <span>0</span>
                           </div>
                           <div className="flex-1">
-                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-36 w-full overflow-visible" role="img" aria-label="Packs booked in four-hour intervals today">
+                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-36 w-full overflow-visible" role="img" aria-label="Packs booked by class (Class 1 to Class 10)">
                               {[10, 30, 50, 70, 90].map((y) => <line key={y} x1="0" y1={y} x2="100" y2={y} stroke={y === 90 ? "#D14309" : "#E5E5E5"} strokeDasharray={y === 90 ? undefined : "1.5 1.5"} strokeWidth={y === 90 ? "0.8" : "0.45"} vectorEffect="non-scaling-stroke" />)}
                               <polyline points={chartPoints} fill="none" stroke="#D14309" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-                              {todayHourlyPacks.map((count, index) => <circle key={index} cx={index * 20} cy={90 - (count / analyticsMax) * 80} r="1.3" fill="#D14309" vectorEffect="non-scaling-stroke" />)}
+                              {classPackCounts.map((count, index) => <circle key={index} cx={(index / 9) * 100} cy={90 - (count / analyticsMax) * 80} r="1.3" fill="#D14309" vectorEffect="non-scaling-stroke" />)}
                             </svg>
                             <div className="mt-2 flex justify-between text-[10px] text-neutral-500 sm:text-[11px]">
-                              <span>12 AM</span>
-                              <span>4 AM</span>
-                              <span>8 AM</span>
-                              <span>12 PM</span>
-                              <span>4 PM</span>
-                              <span>8 PM</span>
+                              {Array.from({ length: 10 }, (_, index) => (
+                                <span key={index}>C{index + 1}</span>
+                              ))}
                             </div>
                           </div>
                         </div>
@@ -782,12 +1003,23 @@ export function DashboardView() {
                     <h2 className="mt-1 text-2xl font-bold text-[#351A0D]">Class Base</h2>
                     <p className="mt-1 text-sm text-[#8E6B50]">Choose a class to view its registered students.</p>
                   </div>
-                  <Button type="button" variant="outline" onClick={() => setActiveTab("challenge")} className="h-9 w-fit rounded-xl border-[#E8CDB3] bg-white text-xs text-[#65452D] md:hidden">Back to Chalange</Button>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <select
+                      aria-label="Filter Class Base by quota"
+                      value={classBaseQuota}
+                      onChange={(event) => setClassBaseQuota(event.target.value as "mahall" | "individual")}
+                      className="h-9 rounded-xl border border-[#E8CDB3] bg-white px-3 text-xs font-semibold text-[#351A0D] shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14309]"
+                    >
+                      <option value="mahall">Mahall</option>
+                      <option value="individual">Individual</option>
+                    </select>
+                    <Button type="button" variant="outline" onClick={() => setActiveTab("challenge")} className="h-9 w-fit rounded-xl border-[#E8CDB3] bg-white text-xs text-[#65452D] md:hidden">Back to Chalange</Button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                   {Array.from({ length: 10 }, (_, index) => index + 1).map((classNumber) => {
-                    const count = students.filter((student) => classNumberForStudent(student) === classNumber).length;
+                    const count = students.filter((student) => classNumberForStudent(student) === classNumber && studentMatchesClassBaseQuota(student)).length;
                     const selected = selectedClass === classNumber;
                     return (
                       <button key={classNumber} type="button" onClick={() => setSelectedClass(classNumber)} className={cn("group relative overflow-hidden rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md", selected ? "border-[#D14309] bg-gradient-to-br from-[#D14309] to-[#F07831] text-white shadow-md" : "border-[#F0D9C3] bg-white text-[#351A0D] hover:border-[#E7B98F]")}>
@@ -859,7 +1091,8 @@ export function DashboardView() {
                           <tbody className="divide-y divide-[#F2E7DB]">
                             {selectedClassStudents.map((student) => {
                               const initials = student.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
-                              const orders = challengeBookings.filter((booking) => booking.studentId === student.id);
+                              const orders = challengeBookings.filter((booking) => booking.studentId === student.id && classBaseMatchingTypeIds.has(booking.challengeTypeId));
+                              const matchingRoles = (student.roles ?? []).filter((role) => role.trim().toLowerCase().startsWith(classBaseQuota));
                               const packs = orders.reduce((sum, booking) => sum + booking.packCount, 0);
                               const collected = orders.reduce((sum, booking) => sum + (booking.paymentStatus === "paid" ? booking.packCount * 500 : booking.paymentStatus === "partially_paid" ? booking.paymentAmount ?? 0 : 0), 0);
                               const paidOrders = orders.filter((booking) => booking.paymentStatus === "paid").length;
@@ -867,7 +1100,7 @@ export function DashboardView() {
                               const dueOrders = orders.filter((booking) => booking.paymentStatus !== "paid" && booking.paymentStatus !== "partially_paid").length;
                               const deliveredOrders = orders.filter((booking) => booking.deliveryStatus === "delivered").length;
                               const pendingOrders = orders.length - deliveredOrders;
-                              return <tr key={student.id} className="transition-colors hover:bg-[#FFFCF8]"><td className="px-4 py-3 font-medium text-[#8A421B] sm:px-5">{student.admissionNo}</td><td className="px-4 py-3"><span className="flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FCEAD7] text-[10px] font-bold text-[#A64B1F]">{initials || "S"}</span><span className="font-medium text-[#351A0D]">{student.name}</span></span></td><td className="px-4 py-3"><div className="flex flex-wrap gap-1.5">{(student.roles ?? []).length ? student.roles?.map((role) => <span key={role} className="rounded-full bg-[#FFF0D9] px-2.5 py-1 text-[10px] font-medium text-[#8A4E24]">{role}</span>) : <span className="text-xs text-neutral-400">No category</span>}</div></td><td className="px-4 py-3"><span className="rounded-full bg-[#FCEAD7] px-2.5 py-1 text-xs font-semibold text-[#8A421B]">{orders.length}</span></td><td className="px-4 py-3"><div className="flex max-w-[220px] flex-wrap gap-1"><span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[9px] text-emerald-800"><HugeiconsIcon icon={CheckmarkCircle02Icon} size={11} strokeWidth={1.8} />Paid {paidOrders}</span><span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[9px] text-amber-800"><HugeiconsIcon icon={Clock01Icon} size={11} strokeWidth={1.8} />Partial {partialOrders}</span><span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-1 text-[9px] text-rose-800"><HugeiconsIcon icon={Clock01Icon} size={11} strokeWidth={1.8} />Due {dueOrders}</span><span className="mt-1 block w-full text-[10px] text-[#8E6B50]">₹{collected.toLocaleString("en-IN")} collected</span></div></td><td className="px-4 py-3"><div className="flex flex-col gap-1 text-[10px]"><span className="inline-flex items-center gap-1 font-medium text-emerald-700"><HugeiconsIcon icon={CheckmarkCircle02Icon} size={12} strokeWidth={1.8} />Delivered {deliveredOrders}</span><span className="inline-flex items-center gap-1 text-orange-700"><HugeiconsIcon icon={PackageIcon} size={12} strokeWidth={1.8} />Pending {pendingOrders}</span></div></td></tr>;
+                              return <tr key={student.id} className="transition-colors hover:bg-[#FFFCF8]"><td className="px-4 py-3 font-medium text-[#8A421B] sm:px-5">{student.admissionNo}</td><td className="px-4 py-3"><span className="flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FCEAD7] text-[10px] font-bold text-[#A64B1F]">{initials || "S"}</span><span className="font-medium text-[#351A0D]">{student.name}</span></span></td><td className="px-4 py-3"><div className="flex flex-wrap gap-1.5">{matchingRoles.length ? matchingRoles.map((role) => <span key={role} className="rounded-full bg-[#FFF0D9] px-2.5 py-1 text-[10px] font-medium text-[#8A4E24]">{role}</span>) : <span className="text-xs text-neutral-400">No category</span>}</div></td><td className="px-4 py-3"><span className="rounded-full bg-[#FCEAD7] px-2.5 py-1 text-xs font-semibold text-[#8A421B]">{orders.length}</span></td><td className="px-4 py-3"><div className="flex max-w-[220px] flex-wrap gap-1"><span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[9px] text-emerald-800"><HugeiconsIcon icon={CheckmarkCircle02Icon} size={11} strokeWidth={1.8} />Paid {paidOrders}</span><span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[9px] text-amber-800"><HugeiconsIcon icon={Clock01Icon} size={11} strokeWidth={1.8} />Partial {partialOrders}</span><span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-1 text-[9px] text-rose-800"><HugeiconsIcon icon={Clock01Icon} size={11} strokeWidth={1.8} />Due {dueOrders}</span><span className="mt-1 block w-full text-[10px] text-[#8E6B50]">₹{collected.toLocaleString("en-IN")} collected</span></div></td><td className="px-4 py-3"><div className="flex flex-col gap-1 text-[10px]"><span className="inline-flex items-center gap-1 font-medium text-emerald-700"><HugeiconsIcon icon={CheckmarkCircle02Icon} size={12} strokeWidth={1.8} />Delivered {deliveredOrders}</span><span className="inline-flex items-center gap-1 text-orange-700"><HugeiconsIcon icon={PackageIcon} size={12} strokeWidth={1.8} />Pending {pendingOrders}</span></div></td></tr>;
                             })}
                           </tbody>
                         </table>
@@ -1727,7 +1960,7 @@ export function DashboardView() {
                     </p>
                   </div>
 
-                  {whatsappLinkedAt ? (
+                  {whatsappStatus.status === "connected" ? (
                     <span className="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
                       <span className="h-2 w-2 rounded-full bg-emerald-500" />
                       Connected
@@ -1739,12 +1972,16 @@ export function DashboardView() {
                         size={14}
                         strokeWidth={1.75}
                       />
-                      Waiting for scan
+                      {whatsappStatus.status === "connecting"
+                        ? "Generating QR..."
+                        : whatsappStatus.status === "qr"
+                          ? "Waiting for scan"
+                          : "Disconnected"}
                     </span>
                   )}
                 </div>
 
-                {whatsappLinkedAt ? (
+                {whatsappStatus.status === "connected" ? (
                   <Card className="rounded-2xl border-emerald-200 bg-white shadow-xs">
                     <CardHeader className="pb-3">
                       <div className="flex items-center gap-2.5 text-emerald-700">
@@ -1758,12 +1995,13 @@ export function DashboardView() {
                         </CardTitle>
                       </div>
                       <CardDescription className="text-sm text-neutral-600">
-                        Your WhatsApp session is active and ready.
+                        Your WhatsApp session is active and stays connected until
+                        you stop the connection.
                       </CardDescription>
                     </CardHeader>
 
                     <CardContent className="space-y-4">
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3 sm:grid-cols-3">
                         <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3.5">
                           <p className="text-xs font-medium text-neutral-500">
                             Status
@@ -1774,10 +2012,24 @@ export function DashboardView() {
                         </div>
                         <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3.5">
                           <p className="text-xs font-medium text-neutral-500">
+                            Linked Device
+                          </p>
+                          <p className="mt-1 text-sm font-medium text-black">
+                            {whatsappStatus.pushName
+                              ? `${whatsappStatus.pushName}${whatsappStatus.phoneNumber ? ` (+${whatsappStatus.phoneNumber})` : ""}`
+                              : whatsappStatus.phoneNumber
+                                ? `+${whatsappStatus.phoneNumber}`
+                                : "Active"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3.5">
+                          <p className="text-xs font-medium text-neutral-500">
                             Linked At
                           </p>
                           <p className="mt-1 text-sm font-medium text-black">
-                            {new Date(whatsappLinkedAt).toLocaleString()}
+                            {whatsappStatus.connectedAt
+                              ? new Date(whatsappStatus.connectedAt).toLocaleString()
+                              : "Just now"}
                           </p>
                         </div>
                       </div>
@@ -1785,7 +2037,8 @@ export function DashboardView() {
                       <div className="pt-1">
                         <Button
                           type="button"
-                          onClick={handleDeleteWhatsappConnection}
+                          disabled={whatsappLoading}
+                          onClick={handleStopWhatsappConnection}
                           className="h-11 gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white shadow-none hover:bg-red-700"
                         >
                           <HugeiconsIcon
@@ -1793,7 +2046,9 @@ export function DashboardView() {
                             size={18}
                             strokeWidth={1.75}
                           />
-                          <span>Delete Connection</span>
+                          <span>
+                            {whatsappLoading ? "Stopping..." : "Stop Connection"}
+                          </span>
                         </Button>
                       </div>
                     </CardContent>
@@ -1838,15 +2093,23 @@ export function DashboardView() {
                             </span>
                             <span>
                               Tap <strong>Link a Device</strong> and point your
-                              phone at this QR code.
+                              phone at this QR code. It will connect
+                              automatically once scanned.
                             </span>
                           </li>
                         </ol>
+
+                        {whatsappStatus.lastError && (
+                          <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+                            {whatsappStatus.lastError}
+                          </p>
+                        )}
 
                         <div className="flex flex-wrap gap-2.5 pt-2">
                           <Button
                             type="button"
                             variant="outline"
+                            disabled={whatsappLoading}
                             onClick={handleRefreshQr}
                             className="h-10 gap-2 rounded-xl border-neutral-200 px-4 text-sm font-medium text-black hover:bg-neutral-100"
                           >
@@ -1855,33 +2118,30 @@ export function DashboardView() {
                               size={16}
                               strokeWidth={1.75}
                             />
-                            <span>Refresh QR</span>
-                          </Button>
-
-                          <Button
-                            type="button"
-                            onClick={handleConnectWhatsapp}
-                            className="h-10 gap-2 rounded-xl bg-[#D14309] px-4 text-sm font-semibold text-white shadow-none hover:bg-[#B83906]"
-                          >
-                            <HugeiconsIcon
-                              icon={CheckmarkCircle02Icon}
-                              size={16}
-                              strokeWidth={1.75}
-                            />
-                            <span>Mark Connected</span>
+                            <span>
+                              {whatsappLoading ? "Refreshing..." : "Refresh QR"}
+                            </span>
                           </Button>
                         </div>
                       </div>
 
                       <div className="flex flex-col items-center justify-center rounded-2xl border border-neutral-200 bg-neutral-50/70 p-6">
-                        <div className="rounded-2xl bg-white p-4 shadow-xs">
-                          <QRCodeSVG
-                            value={`https://wa.me/link?session=${qrSeed}`}
-                            size={190}
-                            bgColor="#FFFFFF"
-                            fgColor="#111111"
-                            level="M"
-                          />
+                        <div className="flex h-[222px] w-[222px] items-center justify-center rounded-2xl bg-white p-4 shadow-xs">
+                          {whatsappStatus.qr ? (
+                            <QRCodeSVG
+                              value={whatsappStatus.qr}
+                              size={190}
+                              bgColor="#FFFFFF"
+                              fgColor="#111111"
+                              level="M"
+                            />
+                          ) : (
+                            <p className="text-center text-xs text-neutral-500">
+                              {whatsappStatus.status === "connecting"
+                                ? "Generating WhatsApp QR code..."
+                                : "Click Refresh QR to load QR code"}
+                            </p>
+                          )}
                         </div>
                         <p className="mt-3 text-xs text-neutral-500">
                           Scan with WhatsApp Linked Devices
@@ -1890,6 +2150,130 @@ export function DashboardView() {
                     </CardContent>
                   </Card>
                 )}
+
+                <Card className="rounded-2xl border-neutral-200 bg-white shadow-xs">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-lg font-bold text-black">
+                      Message Creation (Image + Text)
+                    </CardTitle>
+                    <CardDescription className="text-sm text-neutral-600">
+                      Set an image link and message to save for sending via
+                      WhatsApp.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-5">
+                    <form onSubmit={handleSaveWhatsappTemplate} className="space-y-4">
+                      <div className="grid gap-5 md:grid-cols-[1.4fr_1fr]">
+                        <div className="space-y-4">
+                          <div className="space-y-1.5">
+                            <label
+                              htmlFor="wa-image-url"
+                              className="text-sm font-semibold text-black"
+                            >
+                              Image Link
+                            </label>
+                            <Input
+                              id="wa-image-url"
+                              type="url"
+                              value={whatsappTemplateImageUrl}
+                              onChange={(event) =>
+                                setWhatsappTemplateImageUrl(event.target.value)
+                              }
+                              placeholder="https://res.cloudinary.com/da6fjyirm/image/upload/v1797355075/date_thnks_copy_b3xzk1.jpg"
+                              className="h-11 rounded-xl border-neutral-200"
+                            />
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label
+                              htmlFor="wa-template-message"
+                              className="text-sm font-semibold text-black"
+                            >
+                              Message
+                            </label>
+                            <textarea
+                              id="wa-template-message"
+                              rows={5}
+                              value={whatsappTemplateMessage}
+                              onChange={(event) =>
+                                setWhatsappTemplateMessage(event.target.value)
+                              }
+                              placeholder="Enter the message text to send with the image..."
+                              className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-black placeholder:text-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14309]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col justify-between rounded-2xl border border-neutral-200 bg-neutral-50/70 p-4">
+                          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                            Image Preview
+                          </p>
+                          <div className="flex min-h-[180px] flex-1 items-center justify-center overflow-hidden rounded-xl border border-dashed border-neutral-200 bg-white p-2">
+                            {whatsappTemplateImageUrl.trim() ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={whatsappTemplateImageUrl.trim()}
+                                alt="WhatsApp template preview"
+                                className="max-h-52 w-auto rounded-lg object-contain"
+                              />
+                            ) : (
+                              <span className="text-xs text-neutral-400">
+                                Paste an image URL to preview
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
+                        <Button
+                          type="submit"
+                          disabled={whatsappTemplateSaving}
+                          className="h-10 gap-2 rounded-xl bg-[#D14309] px-5 text-sm font-semibold text-white shadow-none hover:bg-[#B83906]"
+                        >
+                          <HugeiconsIcon
+                            icon={CheckmarkCircle02Icon}
+                            size={16}
+                            strokeWidth={1.75}
+                          />
+                          <span>
+                            {whatsappTemplateSaving ? "Saving..." : "Save Message"}
+                          </span>
+                        </Button>
+                        {whatsappTemplateUpdatedAt && (
+                          <span className="text-xs text-neutral-500">
+                            Last saved:{" "}
+                            {new Date(whatsappTemplateUpdatedAt).toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                    </form>
+
+                    {whatsappStatus.status === "connected" && (
+                      <form
+                        onSubmit={handleSendWhatsappTest}
+                        className="flex flex-col gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 sm:flex-row sm:items-center"
+                      >
+                        <Input
+                          type="tel"
+                          value={whatsappTestPhone}
+                          onChange={(event) =>
+                            setWhatsappTestPhone(event.target.value)
+                          }
+                          placeholder="Test phone number (e.g. 9876543210)"
+                          className="h-10 flex-1 rounded-xl border-emerald-200 bg-white"
+                        />
+                        <Button
+                          type="submit"
+                          disabled={whatsappSendingTest}
+                          className="h-10 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-none hover:bg-emerald-700"
+                        >
+                          {whatsappSendingTest ? "Sending..." : "Send Test"}
+                        </Button>
+                      </form>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
             )}
           </div>

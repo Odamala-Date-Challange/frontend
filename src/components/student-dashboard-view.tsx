@@ -73,6 +73,7 @@ export function StudentDashboardView() {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [checked, setChecked] = useState(false);
   const hasCashbackMenu = activeChallengeType?.name.trim().toLowerCase().startsWith("mahall") ?? false;
+  const isMahallQuota = hasCashbackMenu;
 
   useEffect(() => {
     let isActive = true;
@@ -162,9 +163,9 @@ export function StudentDashboardView() {
       challengeTypeId: activeChallengeType.id,
       packCount: count,
       name: bookingName.trim(),
-      houseName: bookingHouseName.trim(),
-      address: bookingAddress.trim(),
-      mahall: bookingMahall.trim(),
+      houseName: isMahallQuota ? bookingHouseName.trim() : "",
+      address: isMahallQuota ? "" : bookingAddress.trim(),
+      mahall: isMahallQuota ? bookingMahall.trim() : "",
       phoneNo: bookingPhone.trim(),
       whatsappNo: bookingWhatsapp.trim(),
       paymentStatus: paymentStatus || undefined,
@@ -477,18 +478,23 @@ export function StudentDashboardView() {
                       <label htmlFor="booking-name" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><UserRound size={14} className="text-[#C1431C]" /> Name</label>
                       <Input id="booking-name" required value={bookingName} onChange={(event) => setBookingName(event.target.value)} placeholder="Enter name" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
                     </div>
-                    <div className="space-y-1.5">
-                      <label htmlFor="booking-house-name" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><House size={14} className="text-[#C1431C]" /> House Name</label>
-                      <Input id="booking-house-name" required value={bookingHouseName} onChange={(event) => setBookingHouseName(event.target.value)} placeholder="Enter house name" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label htmlFor="booking-address" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><MapPin size={14} className="text-[#C1431C]" /> Address</label>
-                      <Input id="booking-address" required value={bookingAddress} onChange={(event) => setBookingAddress(event.target.value)} placeholder="Enter address" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label htmlFor="booking-mahall" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><MapPin size={14} className="text-[#C1431C]" /> Mahall</label>
-                      <Input id="booking-mahall" required value={bookingMahall} onChange={(event) => setBookingMahall(event.target.value)} placeholder="Enter mahall" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
-                    </div>
+                    {isMahallQuota ? (
+                      <>
+                        <div className="space-y-1.5">
+                          <label htmlFor="booking-house-name" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><House size={14} className="text-[#C1431C]" /> House Name</label>
+                          <Input id="booking-house-name" required value={bookingHouseName} onChange={(event) => setBookingHouseName(event.target.value)} placeholder="Enter house name" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label htmlFor="booking-mahall" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><MapPin size={14} className="text-[#C1431C]" /> Mahall</label>
+                          <Input id="booking-mahall" required value={bookingMahall} onChange={(event) => setBookingMahall(event.target.value)} placeholder="Enter mahall" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <label htmlFor="booking-address" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><MapPin size={14} className="text-[#C1431C]" /> Address</label>
+                        <Input id="booking-address" required value={bookingAddress} onChange={(event) => setBookingAddress(event.target.value)} placeholder="Enter address" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
+                      </div>
+                    )}
                     <div className="space-y-1.5">
                       <label htmlFor="booking-phone" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><Phone size={14} className="text-[#C1431C]" /> Phone Number</label>
                       <Input id="booking-phone" type="tel" inputMode="tel" autoComplete="tel" required value={bookingPhone} onChange={(event) => { const value = event.target.value; setBookingPhone(value); if (whatsappSameAsPhone) setBookingWhatsapp(value); }} placeholder="Enter phone number" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
@@ -544,17 +550,17 @@ export function StudentDashboardView() {
                     <div className="hidden overflow-x-auto md:block">
                       <table className="w-full min-w-[1040px] text-left text-sm">
                         <thead><tr className="border-b border-black/10 text-xs font-semibold text-neutral-800">
-                          <th className="px-3 py-3">si_no</th><th className="px-3 py-3">Name</th><th className="px-3 py-3">House Name</th><th className="px-3 py-3">Mahallu</th><th className="px-3 py-3">Address</th><th className="px-3 py-3">Phone</th><th className="px-3 py-3">WhatsApp</th><th className="px-3 py-3">Order Count</th><th className="px-3 py-3">Payment</th><th className="px-3 py-3 text-right">Actions</th>
+                          <th className="px-3 py-3">si_no</th><th className="px-3 py-3">Name</th>{isMahallQuota ? <><th className="px-3 py-3">House Name</th><th className="px-3 py-3">Mahallu</th></> : <th className="px-3 py-3">Address</th>}<th className="px-3 py-3">Phone</th><th className="px-3 py-3">WhatsApp</th><th className="px-3 py-3">Order Count</th><th className="px-3 py-3">Payment</th><th className="px-3 py-3 text-right">Actions</th>
                         </tr></thead>
                         <tbody className="divide-y divide-black/5">
                           {activeBookings.length ? activeBookings.map((booking, index) => (
                             <tr key={booking.id} className="hover:bg-black/[0.03]">
-                              <td className="px-3 py-3">{index + 1}</td><td className="px-3 py-3 font-medium">{booking.name || student.name}</td><td className="px-3 py-3">{booking.houseName || "—"}</td><td className="px-3 py-3">{booking.mahall || "—"}</td><td className="px-3 py-3">{booking.address || "—"}</td><td className="px-3 py-3">{booking.phoneNo || student.phoneNumber || "—"}</td><td className="px-3 py-3">{booking.whatsappNo || "—"}</td><td className="px-3 py-3">{booking.packCount}</td><td className="px-3 py-3">{booking.paymentStatus === "paid" ? "Paid" : booking.paymentStatus === "partially_paid" ? `Partially Paid${typeof booking.paymentAmount === "number" ? ` (INR ${booking.paymentAmount.toFixed(2)})` : ""}` : booking.paymentStatus === "pay_later" ? "Pay Later" : typeof booking.paymentAmount === "number" ? `INR ${booking.paymentAmount.toFixed(2)}` : "—"}</td><td className="px-3 py-3 text-right"><div className="inline-flex items-center gap-1">
+                              <td className="px-3 py-3">{index + 1}</td><td className="px-3 py-3 font-medium">{booking.name || student.name}</td>{isMahallQuota ? <><td className="px-3 py-3">{booking.houseName || "—"}</td><td className="px-3 py-3">{booking.mahall || "—"}</td></> : <td className="px-3 py-3">{booking.address || "—"}</td>}<td className="px-3 py-3">{booking.phoneNo || student.phoneNumber || "—"}</td><td className="px-3 py-3">{booking.whatsappNo || "—"}</td><td className="px-3 py-3">{booking.packCount}</td><td className="px-3 py-3">{booking.paymentStatus === "paid" ? "Paid" : booking.paymentStatus === "partially_paid" ? `Partially Paid${typeof booking.paymentAmount === "number" ? ` (INR ${booking.paymentAmount.toFixed(2)})` : ""}` : booking.paymentStatus === "pay_later" ? "Pay Later" : typeof booking.paymentAmount === "number" ? `INR ${booking.paymentAmount.toFixed(2)}` : "—"}</td><td className="px-3 py-3 text-right"><div className="inline-flex items-center gap-1">
                                 <button type="button" onClick={() => handleEditBooking(booking)} aria-label={`Edit booking ${booking.id}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-amber-100 hover:text-amber-800"><Pencil size={15} strokeWidth={1.8} /></button>
                                 <button type="button" onClick={() => handleDeleteBooking(booking.id)} aria-label={`Delete booking ${booking.id}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-red-100 hover:text-red-700"><Trash2 size={15} strokeWidth={1.8} /></button>
                               </div></td>
                             </tr>
-                          )) : <tr><td colSpan={10} className="px-3 py-12 text-center text-sm text-neutral-500">No bookings yet. Select Add Item to create one.</td></tr>}
+                          )) : <tr><td colSpan={isMahallQuota ? 9 : 8} className="px-3 py-12 text-center text-sm text-neutral-500">No bookings yet. Select Add Item to create one.</td></tr>}
                         </tbody>
                       </table>
                     </div>
@@ -572,9 +578,14 @@ export function StudentDashboardView() {
                             </div>
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-xs">
-                            <MobileBookingDetail label="House Name" value={booking.houseName || "—"} />
-                            <MobileBookingDetail label="Mahallu" value={booking.mahall || "—"} />
-                            <MobileBookingDetail label="Address" value={booking.address || "—"} />
+                            {isMahallQuota ? (
+                              <>
+                                <MobileBookingDetail label="House Name" value={booking.houseName || "—"} />
+                                <MobileBookingDetail label="Mahallu" value={booking.mahall || "—"} />
+                              </>
+                            ) : (
+                              <MobileBookingDetail label="Address" value={booking.address || "—"} />
+                            )}
                             <MobileBookingDetail label="Order Count" value={String(booking.packCount)} />
                             <MobileBookingDetail label="Phone" value={booking.phoneNo || student.phoneNumber || "—"} />
                             <MobileBookingDetail label="WhatsApp" value={booking.whatsappNo || "—"} />
