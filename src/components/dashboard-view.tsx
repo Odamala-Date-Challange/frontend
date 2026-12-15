@@ -810,7 +810,7 @@ export function DashboardView() {
                     </div>
                     {selectedClassStudents.length ? (
                       <>
-                      <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+                      <div className="hidden">
                         {selectedClassStudents.map((student, index) => {
                           const initials = student.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
                           const orders = challengeBookings.filter((booking) => booking.studentId === student.id);
@@ -853,7 +853,7 @@ export function DashboardView() {
                           );
                         })}
                       </div>
-                      <div className="hidden">
+                      <div className="overflow-x-auto">
                         <table className="w-full min-w-[1040px] text-left text-sm">
                           <thead><tr className="text-[10px] font-semibold uppercase tracking-wide text-[#9A7354]"><th className="px-4 py-3 sm:px-5">Admission No.</th><th className="px-4 py-3">Student</th><th className="px-4 py-3">Mobile Number</th><th className="px-4 py-3">Challenge Categories</th><th className="px-4 py-3">Orders</th><th className="px-4 py-3">Packs</th><th className="px-4 py-3">Payment</th><th className="px-4 py-3">Delivery</th></tr></thead>
                           <tbody className="divide-y divide-[#F2E7DB]">
