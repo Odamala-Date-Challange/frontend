@@ -947,7 +947,41 @@ export function DashboardView() {
                   </aside>
 
                   <div className="min-h-[520px] rounded-[24px] border-4 border-white/90 bg-[#FFF3E4] p-4 sm:p-6 lg:p-7">
-                    {selectedChallengeStudentId !== null ? (
+                    {selectedChallengeStudentId !== null ? (() => {
+                      const getBookingCashback = (booking: ChallengeBooking) => {
+                        const base = 1;
+                        const paymentBonus =
+                          booking.paymentStatus === "paid"
+                            ? 4
+                            : booking.paymentStatus === "partially_paid"
+                              ? 3
+                              : 0;
+                        const deliveryBonus =
+                          booking.deliveryStatus === "delivered" ? 5 : 0;
+                        return base + paymentBonus + deliveryBonus;
+                      };
+                      const isMahallChallenge =
+                        selectedChallengeType?.name
+                          .trim()
+                          .toLowerCase()
+                          .startsWith("mahall") ?? false;
+                      const mahallCashbackTotal = visibleChallengeBookings.reduce(
+                        (sum, booking) => {
+                          const bookingType = challengeTypes.find(
+                            (t) => t.id === booking.challengeTypeId
+                          );
+                          const isMahall =
+                            isMahallChallenge ||
+                            (bookingType?.name
+                              .trim()
+                              .toLowerCase()
+                              .startsWith("mahall") ??
+                              false);
+                          return isMahall ? sum + getBookingCashback(booking) : sum;
+                        },
+                        0
+                      );
+                      return (
                       <>
                         <div className="flex flex-col justify-between gap-3 border-b border-[#E9D6C1] pb-5 sm:flex-row sm:items-center">
                           <div>
@@ -958,12 +992,15 @@ export function DashboardView() {
                           <span className="w-fit rounded-full bg-white px-3 py-1.5 text-xs text-[#65452D]">{selectedChallengeBookings.length} bookings</span>
                         </div>
 
-                        <div className="my-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+                        <div className={cn("my-5 grid grid-cols-2 gap-3", isMahallChallenge ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
                           {[
                             { label: "Booked packs", value: selectedPackCount, detail: "in this challenge", color: "bg-[#FCE8D5]" },
                             { label: "Collected fund", value: `₹${selectedCollectedAmount.toLocaleString("en-IN")}`, detail: "paid amount", color: "bg-[#FBE7B7]" },
                             { label: "Payment due", value: selectedChallengeBookings.filter((booking) => booking.paymentStatus !== "paid").length, detail: "orders to follow up", color: "bg-[#FADAD2]" },
                             { label: "Delivered", value: selectedDeliveredCount, detail: "confirmed orders", color: "bg-[#DDEFD8]" },
+                            ...(isMahallChallenge
+                              ? [{ label: "Cashback", value: `${mahallCashbackTotal}rs`, detail: "mahallu cashback", color: "bg-[#FFF2E0]" }]
+                              : []),
                           ].map((stat) => (
                             <div key={stat.label} className={cn("rounded-2xl p-4", stat.color)}>
                               <p className="text-[11px] text-[#76533A]">{stat.label}</p>
@@ -982,6 +1019,11 @@ export function DashboardView() {
                             <div className="space-y-3 bg-[#FFF9F3] p-3 sm:p-4">
                               {visibleChallengeBookings.map((booking, orderIndex) => {
                                 const student = students.find((entry) => entry.id === booking.studentId);
+                                const bookingType = challengeTypes.find((t) => t.id === booking.challengeTypeId);
+                                const isMahallBooking =
+                                  isMahallChallenge ||
+                                  (bookingType?.name.trim().toLowerCase().startsWith("mahall") ?? false);
+                                const cashbackAmount = getBookingCashback(booking);
                                 const paid = booking.paymentStatus === "paid";
                                 const partial = booking.paymentStatus === "partially_paid";
                                 const delivered = booking.deliveryStatus === "delivered";
@@ -991,13 +1033,13 @@ export function DashboardView() {
                                 return (
                                   <article key={booking.id} className="group relative w-full overflow-hidden rounded-2xl border border-[#F0D9C3] bg-white shadow-[0_3px_14px_rgba(110,63,30,0.06)] transition-all hover:shadow-[0_8px_22px_rgba(110,63,30,0.12)]">
                                     <div className={cn("absolute inset-y-0 left-0 w-1 bg-gradient-to-b", accent)} />
-                                    <div className="grid gap-3 py-3 pl-4 pr-3 sm:grid-cols-[minmax(190px,1.15fr)_minmax(200px,1.2fr)_72px_auto_auto] sm:items-center sm:gap-4 sm:py-3 sm:pl-5 sm:pr-4">
+                                    <div className={cn("grid gap-3 py-3 pl-4 pr-3 sm:items-center sm:gap-4 sm:py-3 sm:pl-5 sm:pr-4", isMahallBooking ? "sm:grid-cols-[minmax(180px,1.1fr)_minmax(190px,1.1fr)_72px_auto_auto_auto]" : "sm:grid-cols-[minmax(190px,1.15fr)_minmax(200px,1.2fr)_72px_auto_auto]")}>
                                       <div className="flex min-w-0 items-center gap-3">
                                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FCEAD7] text-xs font-bold text-[#A64B1F] ring-4 ring-[#FFF7EF]">{initials || "P"}</span>
                                         <div className="min-w-0">
                                           <p className="truncate text-sm font-semibold text-[#351A0D]">{booking.name || student?.name || "Participant"}</p>
-                                          <p className="mt-0.5 truncate text-[10px] text-[#8E6B50]">Order #{booking.id} · {orderDate}{student?.admissionNo ? ` · Admission ${student.admissionNo}` : ""}</p>
-                                          <p className="truncate text-[10px] text-[#9A785F]">{booking.address || "Address not provided"}</p>
+                                          <p className="mt-0.5 truncate text-[10px] text-[#8E6B50]">Order #{orderIndex + 1} · {orderDate}{student?.admissionNo ? ` · Admission ${student.admissionNo}` : ""}</p>
+                                          <p className="truncate text-[10px] text-[#9A785F]">{[booking.houseName, booking.address, booking.mahall].filter(Boolean).join(", ") || "Address not provided"}</p>
                                         </div>
                                       </div>
                                       <div className="grid min-w-0 grid-cols-2 gap-2 text-[10px]">
@@ -1014,6 +1056,12 @@ export function DashboardView() {
                                       <span className={cn("w-fit rounded-full px-2.5 py-1.5 text-[9px] font-semibold", paid ? "bg-emerald-100 text-emerald-800" : partial ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800")}>
                                         {paid ? "Paid" : partial ? `Partial · ₹${booking.paymentAmount ?? 0}` : "Payment due"}
                                       </span>
+                                      {isMahallBooking && (
+                                        <div className="w-fit rounded-xl bg-[#FFF2E0] px-3 py-1.5 text-left sm:text-center">
+                                          <p className="text-[8px] font-semibold uppercase tracking-wide text-[#9B451C]">Cashback</p>
+                                          <p className="text-xs font-bold text-[#D14309]">{cashbackAmount}rs</p>
+                                        </div>
+                                      )}
                                     </div>
                                   </article>
                                 );
@@ -1029,7 +1077,8 @@ export function DashboardView() {
                           )}
                         </div>
                       </>
-                    ) : (
+                      );
+                    })() : (
                       <div className="flex h-full min-h-72 items-center justify-center text-center">
                         <div>
                           <h3 className="text-lg font-semibold text-[#351A0D]">Select account</h3>
@@ -1116,7 +1165,7 @@ export function DashboardView() {
                       <table className="w-full min-w-[580px] text-left text-sm">
                         <thead>
                           <tr className="border-b border-black/10 text-xs font-semibold text-neutral-800 sm:text-sm">
-                            <th className="px-4 py-3">id</th>
+                            <th className="px-4 py-3">si_no</th>
                             <th className="px-4 py-3">Admission_No</th>
                             <th className="px-4 py-3">Name</th>
                             <th className="px-4 py-3">Mobile Number</th>
@@ -1126,13 +1175,13 @@ export function DashboardView() {
                         </thead>
                         <tbody className="divide-y divide-black/5">
                           {students.length > 0 ? (
-                            students.map((student) => (
+                            students.map((student, index) => (
                               <tr
                                 key={student.id}
                                 className="transition-colors hover:bg-black/[0.03]"
                               >
                                 <td className="px-4 py-3 font-medium text-neutral-700">
-                                  {student.id}
+                                  {index + 1}
                                 </td>
                                 <td className="px-4 py-3 font-mono text-xs text-neutral-800 sm:text-sm">
                                   {student.admissionNo}
@@ -1293,7 +1342,7 @@ export function DashboardView() {
                       <thead>
                         <tr className="border-b border-black/10 text-xs font-semibold text-neutral-800 sm:text-sm">
                           <th className="px-4 py-3"><input type="checkbox" aria-label="Select all students" checked={students.length > 0 && selectedStudentIds.length === students.length} onChange={(e) => setSelectedStudentIds(e.target.checked ? students.map((student) => student.id) : [])} className="h-4 w-4 accent-[#D14309]" /></th>
-                          <th className="px-4 py-3">id</th>
+                          <th className="px-4 py-3">si_no</th>
                           <th className="px-4 py-3">Admission_No</th>
                           <th className="px-4 py-3">Name</th>
                           <th className="px-4 py-3">Class</th>
@@ -1304,7 +1353,7 @@ export function DashboardView() {
                       </thead>
                       <tbody className="divide-y divide-black/5">
                         {students.length > 0 ? (
-                          students.map((student) => {
+                          students.map((student, index) => {
                             const selectedRoles = student.roles ?? [];
                             const isOpen =
                               openRoleDropdown?.studentId === student.id;
@@ -1315,7 +1364,7 @@ export function DashboardView() {
                               >
                               <td className="px-4 py-3"><input type="checkbox" aria-label={`Select ${student.name}`} checked={selectedStudentIds.includes(student.id)} onChange={(e) => setSelectedStudentIds((ids) => e.target.checked ? [...ids, student.id] : ids.filter((id) => id !== student.id))} className="h-4 w-4 accent-[#D14309]" /></td>
                               <td className="px-4 py-3 font-medium text-neutral-700">
-                                  {student.id}
+                                  {index + 1}
                                 </td>
                                 <td className="px-4 py-3 font-mono text-xs text-neutral-800 sm:text-sm">
                                   {student.admissionNo}
@@ -1541,7 +1590,7 @@ export function DashboardView() {
                       <table className="w-full min-w-[440px] text-left text-sm">
                         <thead>
                           <tr className="border-b border-black/10 text-xs font-semibold text-neutral-800 sm:text-sm">
-                            <th className="px-4 py-3">id</th>
+                            <th className="px-4 py-3">si_no</th>
                             <th className="px-4 py-3">Type Name</th>
                             <th className="px-4 py-3">Serial Code</th>
                             <th className="px-4 py-3 text-right">Actions</th>
@@ -1549,13 +1598,13 @@ export function DashboardView() {
                         </thead>
                         <tbody className="divide-y divide-black/5">
                           {challengeTypes.length > 0 ? (
-                            challengeTypes.map((item) => (
+                            challengeTypes.map((item, index) => (
                               <tr
                                 key={item.id}
                                 className="transition-colors hover:bg-black/[0.03]"
                               >
                                 <td className="px-4 py-3 font-medium text-neutral-700">
-                                  {item.id}
+                                  {index + 1}
                                 </td>
                                 <td className="px-4 py-3 font-semibold text-black">
                                   {item.name}
@@ -1618,11 +1667,11 @@ export function DashboardView() {
                   ) : owners.length ? (
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[420px] text-left text-sm">
-                        <thead><tr className="bg-[#FFF8EF] text-[11px] font-semibold uppercase tracking-wide text-[#9A7354]"><th className="px-5 py-3">ID</th><th className="px-5 py-3">Username</th><th className="px-5 py-3">Created</th>{session.isAdmin && <th className="px-5 py-3 text-right">Actions</th>}</tr></thead>
+                        <thead><tr className="bg-[#FFF8EF] text-[11px] font-semibold uppercase tracking-wide text-[#9A7354]"><th className="px-5 py-3">SI_NO</th><th className="px-5 py-3">Username</th><th className="px-5 py-3">Created</th>{session.isAdmin && <th className="px-5 py-3 text-right">Actions</th>}</tr></thead>
                         <tbody className="divide-y divide-neutral-100">
-                          {owners.map((owner) => (
+                          {owners.map((owner, index) => (
                             <tr key={owner.id} className="hover:bg-[#FFFCF8]">
-                              <td className="px-5 py-3 text-neutral-500">{owner.id}</td>
+                              <td className="px-5 py-3 text-neutral-500">{index + 1}</td>
                               <td className="px-5 py-3 font-medium text-neutral-900">{owner.username}</td>
                               <td className="px-5 py-3 text-xs text-neutral-500">{new Date(owner.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</td>
                               {session.isAdmin && <td className="px-5 py-3 text-right"><button type="button" onClick={() => void handleDeleteOwner(owner)} aria-label={`Delete owner ${owner.username}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition hover:bg-red-50 hover:text-red-700"><HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.75} /></button></td>}

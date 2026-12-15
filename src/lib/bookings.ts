@@ -4,7 +4,9 @@ export interface ChallengeBooking {
   challengeTypeId: number;
   packCount: number;
   name?: string;
+  houseName?: string;
   address?: string;
+  mahall?: string;
   phoneNo?: string;
   whatsappNo?: string;
   paymentAmount?: number;

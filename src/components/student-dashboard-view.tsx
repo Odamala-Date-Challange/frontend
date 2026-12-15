@@ -9,6 +9,7 @@ import {
   CircleDollarSign,
   CheckCircle2,
   CreditCard,
+  House,
   MapPin,
   MessageCircle,
   Package,
@@ -45,7 +46,6 @@ import {
   updateBooking,
 } from "@/lib/bookings";
 import { Input } from "@/components/ui/input";
-import deliveryButtonStyles from "@/components/delivery-button.module.css";
 
 export function StudentDashboardView() {
   const router = useRouter();
@@ -57,15 +57,16 @@ export function StudentDashboardView() {
   const [editingBookingId, setEditingBookingId] = useState<number | null>(null);
   const [packCount, setPackCount] = useState("1");
   const [bookingName, setBookingName] = useState("");
+  const [bookingHouseName, setBookingHouseName] = useState("");
   const [bookingAddress, setBookingAddress] = useState("");
+  const [bookingMahall, setBookingMahall] = useState("");
   const [bookingPhone, setBookingPhone] = useState("");
   const [bookingWhatsapp, setBookingWhatsapp] = useState("");
   const [whatsappSameAsPhone, setWhatsappSameAsPhone] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentUpdateId, setPaymentUpdateId] = useState<number | null>(null);
   const [paymentUpdateAmount, setPaymentUpdateAmount] = useState("");
-  const [deliveryModalId, setDeliveryModalId] = useState<number | null>(null);
-  const [deliveryModalState, setDeliveryModalState] = useState<"running" | "done">("running");
+  const [updatingDeliveryId, setUpdatingDeliveryId] = useState<number | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<"" | "paid" | "partially_paid" | "pay_later">("");
   const [activeNav, setActiveNav] = useState<"home" | "booking" | "order" | "payment" | "cashback">("home");
   const [bookingMenuOpen, setBookingMenuOpen] = useState(false);
@@ -161,7 +162,9 @@ export function StudentDashboardView() {
       challengeTypeId: activeChallengeType.id,
       packCount: count,
       name: bookingName.trim(),
+      houseName: bookingHouseName.trim(),
       address: bookingAddress.trim(),
+      mahall: bookingMahall.trim(),
       phoneNo: bookingPhone.trim(),
       whatsappNo: bookingWhatsapp.trim(),
       paymentStatus: paymentStatus || undefined,
@@ -186,7 +189,9 @@ export function StudentDashboardView() {
     setEditingBookingId(null);
     setPackCount("1");
     setBookingName("");
+    setBookingHouseName("");
     setBookingAddress("");
+    setBookingMahall("");
     setBookingPhone("");
     setBookingWhatsapp("");
     setWhatsappSameAsPhone(false);
@@ -197,7 +202,9 @@ export function StudentDashboardView() {
   function handleEditBooking(booking: ChallengeBooking) {
     setEditingBookingId(booking.id);
     setBookingName(booking.name ?? student?.name ?? "");
+    setBookingHouseName(booking.houseName ?? "");
     setBookingAddress(booking.address ?? "");
+    setBookingMahall(booking.mahall ?? "");
     setBookingPhone(booking.phoneNo ?? student?.phoneNumber ?? "");
     setBookingWhatsapp(booking.whatsappNo ?? "");
     setWhatsappSameAsPhone(
@@ -220,29 +227,25 @@ export function StudentDashboardView() {
     }
   }
 
-  function handleToggleDelivery(booking: ChallengeBooking) {
-    if (deliveryModalId !== null) return;
-    const { id, createdAt, ...changes } = booking;
-    setDeliveryModalId(id);
-    setDeliveryModalState("running");
-    window.setTimeout(() => {
-      void updateBooking(id, { ...changes, deliveryStatus: "delivered" })
-        .then((updated) => {
-          setBookings((current) => current.map((item) => item.id === updated.id ? updated : item));
-          setDeliveryModalState("done");
-          toast.success("Order marked as delivered.");
-        })
-        .catch((error: unknown) => {
-          setDeliveryModalId(null);
-          setDeliveryModalState("running");
-          toast.error(error instanceof Error ? error.message : "Could not update delivery status.");
-        });
-    }, 3850);
-  }
-
-  function closeDeliveryModal() {
-    setDeliveryModalId(null);
-    setDeliveryModalState("running");
+  async function handleToggleDelivery(booking: ChallengeBooking) {
+    if (updatingDeliveryId !== null) return;
+    const nextStatus = booking.deliveryStatus === "delivered" ? "pending" : "delivered";
+    const { id, createdAt: _createdAt, ...changes } = booking;
+    void _createdAt;
+    setUpdatingDeliveryId(id);
+    try {
+      const updated = await updateBooking(id, { ...changes, deliveryStatus: nextStatus });
+      setBookings((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success(
+        nextStatus === "delivered"
+          ? "Order marked as delivered."
+          : "Order returned to pending delivery."
+      );
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Could not update delivery status.");
+    } finally {
+      setUpdatingDeliveryId(null);
+    }
   }
 
   async function handlePaymentUpdate(booking: ChallengeBooking, status: "paid" | "partially_paid", amount?: number) {
@@ -475,8 +478,16 @@ export function StudentDashboardView() {
                       <Input id="booking-name" required value={bookingName} onChange={(event) => setBookingName(event.target.value)} placeholder="Enter name" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
                     </div>
                     <div className="space-y-1.5">
+                      <label htmlFor="booking-house-name" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><House size={14} className="text-[#C1431C]" /> House Name</label>
+                      <Input id="booking-house-name" required value={bookingHouseName} onChange={(event) => setBookingHouseName(event.target.value)} placeholder="Enter house name" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
+                    </div>
+                    <div className="space-y-1.5">
                       <label htmlFor="booking-address" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><MapPin size={14} className="text-[#C1431C]" /> Address</label>
                       <Input id="booking-address" required value={bookingAddress} onChange={(event) => setBookingAddress(event.target.value)} placeholder="Enter address" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="booking-mahall" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><MapPin size={14} className="text-[#C1431C]" /> Mahall</label>
+                      <Input id="booking-mahall" required value={bookingMahall} onChange={(event) => setBookingMahall(event.target.value)} placeholder="Enter mahall" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
                     </div>
                     <div className="space-y-1.5">
                       <label htmlFor="booking-phone" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><Phone size={14} className="text-[#C1431C]" /> Phone Number</label>
@@ -531,28 +542,28 @@ export function StudentDashboardView() {
                       <span className="font-mono text-sm text-[#8A3A19]">{activeChallengeType?.serialCode || "Code not set"}</span>
                     </div>
                     <div className="hidden overflow-x-auto md:block">
-                      <table className="w-full min-w-[900px] text-left text-sm">
+                      <table className="w-full min-w-[1040px] text-left text-sm">
                         <thead><tr className="border-b border-black/10 text-xs font-semibold text-neutral-800">
-                          <th className="px-3 py-3">id</th><th className="px-3 py-3">Name</th><th className="px-3 py-3">Address</th><th className="px-3 py-3">Phone</th><th className="px-3 py-3">WhatsApp</th><th className="px-3 py-3">Order Count</th><th className="px-3 py-3">Payment</th><th className="px-3 py-3 text-right">Actions</th>
+                          <th className="px-3 py-3">si_no</th><th className="px-3 py-3">Name</th><th className="px-3 py-3">House Name</th><th className="px-3 py-3">Mahallu</th><th className="px-3 py-3">Address</th><th className="px-3 py-3">Phone</th><th className="px-3 py-3">WhatsApp</th><th className="px-3 py-3">Order Count</th><th className="px-3 py-3">Payment</th><th className="px-3 py-3 text-right">Actions</th>
                         </tr></thead>
                         <tbody className="divide-y divide-black/5">
-                          {activeBookings.length ? activeBookings.map((booking) => (
+                          {activeBookings.length ? activeBookings.map((booking, index) => (
                             <tr key={booking.id} className="hover:bg-black/[0.03]">
-                              <td className="px-3 py-3">{booking.id}</td><td className="px-3 py-3 font-medium">{booking.name || student.name}</td><td className="px-3 py-3">{booking.address || "—"}</td><td className="px-3 py-3">{booking.phoneNo || student.phoneNumber || "—"}</td><td className="px-3 py-3">{booking.whatsappNo || "—"}</td><td className="px-3 py-3">{booking.packCount}</td><td className="px-3 py-3">{booking.paymentStatus === "paid" ? "Paid" : booking.paymentStatus === "partially_paid" ? `Partially Paid${typeof booking.paymentAmount === "number" ? ` (INR ${booking.paymentAmount.toFixed(2)})` : ""}` : booking.paymentStatus === "pay_later" ? "Pay Later" : typeof booking.paymentAmount === "number" ? `INR ${booking.paymentAmount.toFixed(2)}` : "—"}</td><td className="px-3 py-3 text-right"><div className="inline-flex items-center gap-1">
+                              <td className="px-3 py-3">{index + 1}</td><td className="px-3 py-3 font-medium">{booking.name || student.name}</td><td className="px-3 py-3">{booking.houseName || "—"}</td><td className="px-3 py-3">{booking.mahall || "—"}</td><td className="px-3 py-3">{booking.address || "—"}</td><td className="px-3 py-3">{booking.phoneNo || student.phoneNumber || "—"}</td><td className="px-3 py-3">{booking.whatsappNo || "—"}</td><td className="px-3 py-3">{booking.packCount}</td><td className="px-3 py-3">{booking.paymentStatus === "paid" ? "Paid" : booking.paymentStatus === "partially_paid" ? `Partially Paid${typeof booking.paymentAmount === "number" ? ` (INR ${booking.paymentAmount.toFixed(2)})` : ""}` : booking.paymentStatus === "pay_later" ? "Pay Later" : typeof booking.paymentAmount === "number" ? `INR ${booking.paymentAmount.toFixed(2)}` : "—"}</td><td className="px-3 py-3 text-right"><div className="inline-flex items-center gap-1">
                                 <button type="button" onClick={() => handleEditBooking(booking)} aria-label={`Edit booking ${booking.id}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-amber-100 hover:text-amber-800"><Pencil size={15} strokeWidth={1.8} /></button>
                                 <button type="button" onClick={() => handleDeleteBooking(booking.id)} aria-label={`Delete booking ${booking.id}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-red-100 hover:text-red-700"><Trash2 size={15} strokeWidth={1.8} /></button>
                               </div></td>
                             </tr>
-                          )) : <tr><td colSpan={8} className="px-3 py-12 text-center text-sm text-neutral-500">No bookings yet. Select Add Item to create one.</td></tr>}
+                          )) : <tr><td colSpan={10} className="px-3 py-12 text-center text-sm text-neutral-500">No bookings yet. Select Add Item to create one.</td></tr>}
                         </tbody>
                       </table>
                     </div>
                     <div className="space-y-3 md:hidden">
-                      {activeBookings.length ? activeBookings.map((booking) => (
+                      {activeBookings.length ? activeBookings.map((booking, index) => (
                         <article key={`mobile-${booking.id}`} className="rounded-2xl border border-[#E8CFAD] bg-white p-4 shadow-sm">
                           <div className="mb-3 flex items-start justify-between gap-3">
                             <div>
-                              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9B451C]">Booking #{booking.id}</p>
+                              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9B451C]">Booking #{index + 1}</p>
                               <h3 className="mt-1 font-semibold text-[#2D160C]">{booking.name || student.name}</h3>
                             </div>
                             <div className="flex gap-1">
@@ -561,6 +572,8 @@ export function StudentDashboardView() {
                             </div>
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-xs">
+                            <MobileBookingDetail label="House Name" value={booking.houseName || "—"} />
+                            <MobileBookingDetail label="Mahallu" value={booking.mahall || "—"} />
                             <MobileBookingDetail label="Address" value={booking.address || "—"} />
                             <MobileBookingDetail label="Order Count" value={String(booking.packCount)} />
                             <MobileBookingDetail label="Phone" value={booking.phoneNo || student.phoneNumber || "—"} />
@@ -643,10 +656,8 @@ export function StudentDashboardView() {
                               {delivered ? <CheckCircle2 size={15} /> : <Truck size={15} />}
                               {delivered ? "Delivered" : "Awaiting delivery"}
                             </span>
-                            <Button type="button" size="sm" aria-disabled={deliveryModalId !== null} onClick={() => handleToggleDelivery(booking)} className={`${deliveryButtonStyles.deliveryButton} h-8 gap-1.5 rounded-lg px-3 text-xs text-white ${delivered ? "bg-emerald-700 hover:bg-emerald-800" : "bg-[#D14309] hover:bg-[#B83906]"}`}>
-                              <span className={deliveryButtonStyles.label}>
-                                {delivered ? <><CheckCircle2 size={14} /> Delivered</> : <><Truck size={14} /> Mark delivered</>}
-                              </span>
+                            <Button type="button" size="sm" disabled={updatingDeliveryId === booking.id} onClick={() => void handleToggleDelivery(booking)} className={`h-8 gap-1.5 rounded-lg px-3 text-xs text-white ${delivered ? "bg-emerald-700 hover:bg-emerald-800" : "bg-[#D14309] hover:bg-[#B83906]"}`}>
+                              {updatingDeliveryId === booking.id ? "Updating..." : delivered ? <><CheckCircle2 size={14} /> Delivered</> : <><Truck size={14} /> Mark delivered</>}
                             </Button>
                           </div>
                         </div>
@@ -724,18 +735,107 @@ export function StudentDashboardView() {
             </section>
           ) : activeNav === "cashback" && hasCashbackMenu ? (
             <section className="space-y-5">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B94B19]">My Booking</p>
-                <h1 className="mt-1 text-2xl font-bold text-[#2D160C]">Cashback</h1>
-                <p className="mt-1 text-sm text-neutral-600">Cashback information for your Mahall challenge.</p>
-              </div>
-              <Card className="overflow-hidden rounded-2xl border-[#E8CFAD] bg-white shadow-sm">
-                <CardContent className="flex min-h-64 flex-col items-center justify-center bg-gradient-to-br from-[#FFF4E4] via-white to-[#FDE8D8] p-8 text-center">
-                  <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#D14309] shadow-sm"><CircleDollarSign size={26} /></span>
-                  <h2 className="text-lg font-semibold text-[#351A0D]">Cashback</h2>
-                  <p className="mt-2 max-w-sm text-sm text-[#8E6B50]">Your cashback details will appear here.</p>
-                </CardContent>
-              </Card>
+              {(() => {
+                const getOrderCashback = (booking: ChallengeBooking) => {
+                  const base = 1;
+                  const paymentBonus =
+                    booking.paymentStatus === "paid"
+                      ? 4
+                      : booking.paymentStatus === "partially_paid"
+                        ? 3
+                        : 0;
+                  const deliveryBonus =
+                    booking.deliveryStatus === "delivered" ? 5 : 0;
+                  return {
+                    total: base + paymentBonus + deliveryBonus,
+                    base,
+                    paymentBonus,
+                    deliveryBonus,
+                  };
+                };
+
+                const totalCashback = studentBookings.reduce(
+                  (sum, booking) => sum + getOrderCashback(booking).total,
+                  0
+                );
+
+                return (
+                  <>
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B94B19]">My Booking</p>
+                        <h1 className="mt-1 text-2xl font-bold text-[#2D160C]">Cashback</h1>
+                        <p className="mt-1 text-sm text-neutral-600">Cashback earned for each Mahall order.</p>
+                      </div>
+                      <div className="flex min-w-44 items-center gap-3 rounded-2xl border border-[#E8CFAD] bg-white px-4 py-3 shadow-sm">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D14309] text-white"><CircleDollarSign size={19} /></span>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500">Total cashback</p>
+                          <p className="text-xl font-bold leading-tight text-[#2D160C]">{totalCashback}rs</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {studentBookings.length ? (
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {studentBookings.map((booking, index) => {
+                          const cb = getOrderCashback(booking);
+                          const orderType = challengeTypes.find((type) => type.id === booking.challengeTypeId);
+                          const delivered = booking.deliveryStatus === "delivered";
+                          const paymentLabel =
+                            booking.paymentStatus === "paid"
+                              ? "Paid Full"
+                              : booking.paymentStatus === "partially_paid"
+                                ? "Partially Paid"
+                                : "Unpaid";
+
+                          return (
+                            <article key={`cashback-${booking.id}`} className="rounded-2xl border border-[#E8CFAD] bg-white p-5 shadow-sm">
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9B451C]">
+                                    Order #{index + 1} · {orderType?.name ?? "Mahall"}
+                                  </p>
+                                  <h3 className="mt-1 text-base font-bold text-[#2D160C]">
+                                    {booking.name || student.name}
+                                  </h3>
+                                  <p className="text-xs text-neutral-500">
+                                    {booking.packCount} {booking.packCount === 1 ? "pack" : "packs"}
+                                  </p>
+                                </div>
+                                <span className="rounded-xl bg-[#FFF2E0] px-3 py-1.5 text-lg font-extrabold text-[#D14309]">
+                                  {cb.total}rs
+                                </span>
+                              </div>
+
+                              <div className="mt-4 space-y-1.5 border-t border-[#F3E4CF] pt-3 text-xs">
+                                <div className="flex items-center justify-between text-neutral-600">
+                                  <span>Order fetched</span>
+                                  <span className="font-semibold text-[#2D160C]">+{cb.base}rs</span>
+                                </div>
+                                <div className="flex items-center justify-between text-neutral-600">
+                                  <span>Payment ({paymentLabel})</span>
+                                  <span className="font-semibold text-[#2D160C]">+{cb.paymentBonus}rs</span>
+                                </div>
+                                <div className="flex items-center justify-between text-neutral-600">
+                                  <span>Delivery ({delivered ? "Delivered" : "Pending"})</span>
+                                  <span className="font-semibold text-[#2D160C]">+{cb.deliveryBonus}rs</span>
+                                </div>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border border-dashed border-[#E8CFAD] bg-white p-10 text-center">
+                        <CircleDollarSign className="mx-auto mb-3 text-[#D14309]" size={26} />
+                        <p className="text-lg font-bold text-[#2D160C]">0rs</p>
+                        <p className="mt-1 text-sm text-neutral-600">No orders yet. Add an order to start earning cashback.</p>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </section>
           ) : (
             <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-200 bg-[#FCFAF7] p-8 text-center">
@@ -753,35 +853,6 @@ export function StudentDashboardView() {
           )}
         </main>
       </div>
-
-      {deliveryModalId !== null && (
-        <div className={deliveryButtonStyles.deliveryOverlay}>
-          <section role="dialog" aria-modal="true" aria-labelledby="delivery-dialog-title" className={`${deliveryButtonStyles.deliveryDialog} ${deliveryModalState === "running" ? deliveryButtonStyles.running : deliveryButtonStyles.done}`}>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B94B19]">Order #{deliveryModalId}</p>
-            <h2 id="delivery-dialog-title" className="mt-1 text-xl font-bold text-[#2D160C]">{deliveryModalState === "running" ? "Delivery in progress" : "Order Placed!"}</h2>
-            <div className={`${deliveryButtonStyles.deliveryAnimation} ${deliveryModalState === "running" ? deliveryButtonStyles.running : deliveryButtonStyles.done}`} aria-label="Delivery truck animation">
-              <div className={deliveryButtonStyles.road} aria-hidden="true"><span /></div>
-              <div className={deliveryButtonStyles.truck} aria-hidden="true">
-                <svg viewBox="0 0 120 60" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M8 19H72V48H8Z" fill="#6D58FF" /><path d="M8 19H48V48H8Z" fill="#8B83FF" />
-                  <path d="M72 27H94L110 40V48H72Z" fill="#A6ACCD" /><path d="M78 31H91L101 40H78Z" fill="#B9F3EA" />
-                  <path d="M12 39H69" stroke="#FFD166" strokeWidth="4" />
-                  <g className={deliveryButtonStyles.parcel}><path d="M25 7H47V28H25Z" fill="#DCB97A" /><path d="M36 7V28M25 17H47" stroke="#FFF0B3" strokeWidth="2" /></g>
-                  <g className={deliveryButtonStyles.wheel}><circle cx="28" cy="49" r="9" fill="#2B3044" /><circle cx="28" cy="49" r="4" fill="#fff" /></g>
-                  <g className={deliveryButtonStyles.wheel}><circle cx="91" cy="49" r="9" fill="#2B3044" /><circle cx="91" cy="49" r="4" fill="#fff" /></g>
-                  <path d="M110 41H116V47H110Z" fill="#FFD166" />
-                </svg>
-              </div>
-              <div className={deliveryButtonStyles.motionFace}>
-                <span className={deliveryButtonStyles.motionLabel}>Preparing delivery</span>
-                <span className={deliveryButtonStyles.motionSuccess}><CheckCircle2 size={17} /> Order Placed!</span>
-              </div>
-            </div>
-            <p className="mt-2 text-sm text-neutral-600">{deliveryModalState === "running" ? "Your order is making its way to you." : "The order has been marked as delivered."}</p>
-            {deliveryModalState === "done" && <Button type="button" autoFocus onClick={closeDeliveryModal} className="mt-5 rounded-xl bg-[#D14309] px-6 text-white hover:bg-[#B83906]">Done</Button>}
-          </section>
-        </div>
-      )}
 
       <nav aria-label="Mobile dashboard navigation" className="fixed right-3 bottom-3 left-3 z-40 flex items-center justify-around rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-lg md:hidden">
         <button type="button" onClick={() => navigateTo("home")} className={`flex flex-col items-center gap-1 rounded-xl px-5 py-2 text-xs ${activeNav === "home" ? "bg-[#E6BE98] font-semibold text-black" : "font-medium text-neutral-800"}`}>
