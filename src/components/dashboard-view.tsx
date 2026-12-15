@@ -81,6 +81,7 @@ export function DashboardView() {
   const [selectedChallengeTypeId, setSelectedChallengeTypeId] = useState<number | null>(null);
   const [selectedChallengeStudentId, setSelectedChallengeStudentId] = useState<number | null>(null);
   const [challengeSearch, setChallengeSearch] = useState("");
+  const [todayDate, setTodayDate] = useState("");
   const [typeName, setTypeName] = useState("");
   const [typeSerialCode, setTypeSerialCode] = useState("");
   const [whatsappLinkedAt, setWhatsappLinkedAt] = useState<string | null>(null);
@@ -98,6 +99,7 @@ export function DashboardView() {
         router.replace("/login");
         return;
       }
+      setTodayDate(new Date().toDateString());
       try {
         const [initialStudents, initialTypes] = await Promise.all([getStudents(), getChallengeTypes()]);
         if (!isActive) return;
@@ -253,6 +255,23 @@ export function DashboardView() {
     if (booking.paymentStatus === "partially_paid") return sum + (booking.paymentAmount ?? 0);
     return sum;
   }, 0);
+  const totalPackCount = challengeBookings.reduce((sum, booking) => sum + booking.packCount, 0);
+  const deliveredPackCount = challengeBookings.filter((booking) => booking.deliveryStatus === "delivered").reduce((sum, booking) => sum + booking.packCount, 0);
+  const pendingPackCount = totalPackCount - deliveredPackCount;
+  const contributorCount = new Set(challengeBookings.map((booking) => booking.studentId)).size;
+  const progressPercent = totalPackCount > 0 ? Math.round((deliveredPackCount / totalPackCount) * 100) : 0;
+  const todayBookings = challengeBookings
+    .filter((booking) => todayDate && new Date(booking.createdAt).toDateString() === todayDate)
+    .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
+  const todayHourlyPacks = Array.from({ length: 6 }, (_, hourBin) =>
+    todayBookings
+      .filter((booking) => Math.floor(new Date(booking.createdAt).getHours() / 4) === hourBin)
+      .reduce((sum, booking) => sum + booking.packCount, 0),
+  );
+  const analyticsMax = Math.max(4, Math.ceil(Math.max(0, ...todayHourlyPacks) / 4) * 4);
+  const chartPoints = todayHourlyPacks
+    .map((count, index) => `${index * 20},${90 - (count / analyticsMax) * 80}`)
+    .join(" ");
 
   if (!checked || !session) {
     return (
@@ -472,7 +491,7 @@ export function DashboardView() {
                           <span>Total Packs</span>
                         </div>
                         <div className="mt-4">
-                          <p className="text-3xl font-bold text-black">0</p>
+                          <p className="text-3xl font-bold text-black">{totalPackCount}</p>
                           <p className="mt-0.5 text-xs text-neutral-600">
                             recorded so far
                           </p>
@@ -491,7 +510,7 @@ export function DashboardView() {
                         </div>
                         <div className="mt-4">
                           <p className="text-3xl font-bold text-black">
-                            {students.length}
+                            {contributorCount}
                           </p>
                           <p className="mt-0.5 text-xs text-neutral-600">
                             across all classes
@@ -510,9 +529,9 @@ export function DashboardView() {
                           <span>Delivered</span>
                         </div>
                         <div className="mt-4">
-                          <p className="text-3xl font-bold text-black">0</p>
+                          <p className="text-3xl font-bold text-black">{deliveredPackCount}</p>
                           <p className="mt-0.5 text-xs text-neutral-600">
-                            of 0 target
+                            of {totalPackCount} booked packs
                           </p>
                         </div>
                       </div>
@@ -528,7 +547,7 @@ export function DashboardView() {
                           <span>Pending</span>
                         </div>
                         <div className="mt-4">
-                          <p className="text-3xl font-bold text-black">0</p>
+                          <p className="text-3xl font-bold text-black">{pendingPackCount}</p>
                           <p className="mt-0.5 text-xs text-neutral-600">
                             not confirmed
                           </p>
@@ -565,13 +584,13 @@ export function DashboardView() {
                               stroke="#D14309"
                               strokeWidth="12"
                               strokeDasharray="238.76"
-                              strokeDashoffset="238.76"
+                              strokeDashoffset={238.76 * (1 - progressPercent / 100)}
                               strokeLinecap="round"
                             />
                           </svg>
                           <div className="absolute text-center">
                             <p className="text-lg font-bold leading-none text-black">
-                              0%
+                              {progressPercent}%
                             </p>
                             <p className="mt-0.5 text-[10px] text-neutral-500">
                               completed
@@ -607,21 +626,27 @@ export function DashboardView() {
                       <p className="text-sm font-semibold text-black">
                         Today&rsquo;s updates
                       </p>
-                      <div className="flex flex-col items-center justify-center py-8 text-center">
-                        <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FBEAD6] text-[#D14309]">
-                          <HugeiconsIcon
-                            icon={Calendar01Icon}
-                            size={26}
-                            strokeWidth={1.75}
-                          />
+                      {todayBookings.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-8 text-center">
+                          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FBEAD6] text-[#D14309]">
+                            <HugeiconsIcon icon={Calendar01Icon} size={26} strokeWidth={1.75} />
+                          </div>
+                          <p className="text-sm font-semibold text-black">No entries today</p>
+                          <p className="mt-0.5 text-xs text-neutral-500">New challenge bookings will appear here.</p>
                         </div>
-                        <p className="text-sm font-semibold text-black">
-                          No entries today
-                        </p>
-                        <p className="mt-0.5 text-xs text-neutral-500">
-                          New challange collections will appear here.
-                        </p>
-                      </div>
+                      ) : (
+                        <div className="mt-4 divide-y divide-neutral-100">
+                          {todayBookings.slice(0, 4).map((booking) => (
+                            <div key={booking.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-neutral-800">{booking.name || students.find((student) => student.id === booking.studentId)?.name || `Order #${booking.id}`}</p>
+                                <p className="mt-0.5 text-neutral-500">{booking.packCount} {booking.packCount === 1 ? "pack" : "packs"} · {challengeTypes.find((type) => type.id === booking.challengeTypeId)?.name ?? "Challenge"}</p>
+                              </div>
+                              <span className="shrink-0 text-neutral-500">{new Date(booking.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     {/* Collection Analytics */}
@@ -643,20 +668,18 @@ export function DashboardView() {
                       <div className="mt-4 flex flex-col justify-end">
                         <div className="flex gap-3">
                           <div className="flex flex-col justify-between pb-5 text-[11px] text-neutral-400">
-                            <span>4</span>
-                            <span>3</span>
-                            <span>2</span>
-                            <span>1</span>
+                            <span>{analyticsMax}</span>
+                            <span>{Math.round(analyticsMax * 0.75)}</span>
+                            <span>{Math.round(analyticsMax * 0.5)}</span>
+                            <span>{Math.round(analyticsMax * 0.25)}</span>
                             <span>0</span>
                           </div>
                           <div className="flex-1">
-                            <div className="relative flex h-36 flex-col justify-between">
-                              <div className="border-b border-dashed border-neutral-200" />
-                              <div className="border-b border-dashed border-neutral-200" />
-                              <div className="border-b border-dashed border-neutral-200" />
-                              <div className="border-b border-dashed border-neutral-200" />
-                              <div className="border-b-2 border-[#D14309]" />
-                            </div>
+                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-36 w-full overflow-visible" role="img" aria-label="Packs booked in four-hour intervals today">
+                              {[10, 30, 50, 70, 90].map((y) => <line key={y} x1="0" y1={y} x2="100" y2={y} stroke={y === 90 ? "#D14309" : "#E5E5E5"} strokeDasharray={y === 90 ? undefined : "1.5 1.5"} strokeWidth={y === 90 ? "0.8" : "0.45"} vectorEffect="non-scaling-stroke" />)}
+                              <polyline points={chartPoints} fill="none" stroke="#D14309" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                              {todayHourlyPacks.map((count, index) => <circle key={index} cx={index * 20} cy={90 - (count / analyticsMax) * 80} r="1.3" fill="#D14309" vectorEffect="non-scaling-stroke" />)}
+                            </svg>
                             <div className="mt-2 flex justify-between text-[10px] text-neutral-500 sm:text-[11px]">
                               <span>12 AM</span>
                               <span>4 AM</span>
