@@ -79,6 +79,7 @@ export function DashboardView() {
   const [challengeTypes, setChallengeTypes] = useState<ChallengeType[]>([]);
   const [challengeBookings, setChallengeBookings] = useState<ChallengeBooking[]>([]);
   const [selectedChallengeTypeId, setSelectedChallengeTypeId] = useState<number | null>(null);
+  const [selectedChallengeStudentId, setSelectedChallengeStudentId] = useState<number | null>(null);
   const [challengeFilter, setChallengeFilter] = useState<"all" | "payment" | "delivery">("all");
   const [challengeSearch, setChallengeSearch] = useState("");
   const [typeName, setTypeName] = useState("");
@@ -104,7 +105,7 @@ export function DashboardView() {
         const savedWa = typeof window !== "undefined" ? window.localStorage.getItem(WHATSAPP_STORAGE_KEY) : null;
         setStudents(initialStudents);
         setChallengeTypes(initialTypes);
-        setSelectedChallengeTypeId(initialTypes[0]?.id ?? null);
+        setSelectedChallengeTypeId(null);
         setWhatsappLinkedAt(savedWa);
         const bookingsByStudent = await Promise.allSettled(initialStudents.map((student) => getBookings(student.id)));
         if (!isActive) return;
@@ -237,7 +238,9 @@ export function DashboardView() {
   }
 
   const selectedChallengeType = challengeTypes.find((type) => type.id === selectedChallengeTypeId) ?? null;
-  const selectedChallengeBookings = challengeBookings.filter((booking) => booking.challengeTypeId === selectedChallengeTypeId);
+  const categoryBookings = challengeBookings.filter((booking) => selectedChallengeTypeId === null || booking.challengeTypeId === selectedChallengeTypeId);
+  const challengeStudents = students.filter((student) => categoryBookings.some((booking) => booking.studentId === student.id));
+  const selectedChallengeBookings = categoryBookings.filter((booking) => selectedChallengeStudentId === null || booking.studentId === selectedChallengeStudentId);
   const visibleChallengeBookings = selectedChallengeBookings.filter((booking) => {
     const student = students.find((entry) => entry.id === booking.studentId);
     const searchText = `${booking.name ?? ""} ${booking.phoneNo ?? ""} ${booking.address ?? ""} ${student?.admissionNo ?? ""}`.toLowerCase();
@@ -689,51 +692,67 @@ export function DashboardView() {
                       aria-label="Search challenge bookings"
                       className="h-10 rounded-xl border-white bg-white text-sm"
                     />
-                    <div className="flex flex-wrap gap-1.5 px-0.5" aria-label="Booking filters">
-                      {(["all", "payment", "delivery"] as const).map((filter) => (
+                    <div className="flex flex-wrap gap-1.5 px-0.5" aria-label="Challenge categories">
+                      {[{ id: null, name: "All" }, ...challengeTypes.map((type) => ({ id: type.id, name: type.name }))].map((category) => (
                         <button
-                          key={filter}
+                          key={category.id ?? "all"}
                           type="button"
-                          onClick={() => setChallengeFilter(filter)}
+                          onClick={() => { setSelectedChallengeTypeId(category.id); setSelectedChallengeStudentId(null); }}
                           className={cn(
                             "rounded-full px-3 py-1 text-[11px] font-medium transition-colors",
-                            challengeFilter === filter ? "bg-[#E88432] text-white" : "bg-white/80 text-[#65452D] hover:bg-white",
+                            selectedChallengeTypeId === category.id ? "bg-[#E88432] text-white" : "bg-white/80 text-[#65452D] hover:bg-white",
                           )}
                         >
-                          {filter === "all" ? "All" : filter === "payment" ? "Payment due" : "To deliver"}
+                          {category.name}
                         </button>
                       ))}
                     </div>
                     <div className="border-t border-[#D9C3AC] pt-2">
-                      {challengeTypes.map((type) => {
-                        const count = challengeBookings.filter((booking) => booking.challengeTypeId === type.id).length;
-                        const active = type.id === selectedChallengeTypeId;
+                      <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9A7354]">User data</p>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedChallengeStudentId(null)}
+                        className={cn("mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm", selectedChallengeStudentId === null ? "bg-white font-semibold text-[#351A0D] shadow-sm" : "text-[#65452D] hover:bg-white/70")}
+                      >
+                        <span>All users</span>
+                        <span className="ml-2 rounded-full bg-[#F8E5D2] px-2 py-0.5 text-[10px]">{categoryBookings.length}</span>
+                      </button>
+                      {challengeStudents.map((student) => {
+                        const count = categoryBookings.filter((booking) => booking.studentId === student.id).length;
+                        const active = selectedChallengeStudentId === student.id;
                         return (
                           <button
-                            key={type.id}
+                            key={student.id}
                             type="button"
-                            onClick={() => setSelectedChallengeTypeId(type.id)}
+                            onClick={() => setSelectedChallengeStudentId(student.id)}
                             className={cn(
                               "mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
                               active ? "bg-white font-semibold text-[#351A0D] shadow-sm" : "text-[#65452D] hover:bg-white/70",
                             )}
                           >
-                            <span className="truncate">{type.name}</span>
+                            <span className="truncate">{student.name}</span>
                             <span className="ml-2 rounded-full bg-[#F8E5D2] px-2 py-0.5 text-[10px]">{count}</span>
                           </button>
                         );
                       })}
-                      {challengeTypes.length === 0 && <p className="px-2 py-3 text-xs text-[#8E6B50]">Create a challenge type under User → Settings.</p>}
+                      {challengeStudents.length === 0 && <p className="px-2 py-3 text-xs text-[#8E6B50]">No users have bookings in this category yet.</p>}
+                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#D9C3AC] pt-3">
+                        {(["all", "payment", "delivery"] as const).map((filter) => (
+                          <button key={filter} type="button" onClick={() => setChallengeFilter(filter)} className={cn("rounded-full px-2.5 py-1 text-[10px] font-medium", challengeFilter === filter ? "bg-[#E88432] text-white" : "bg-white/80 text-[#65452D] hover:bg-white")}>
+                            {filter === "all" ? "All bookings" : filter === "payment" ? "Payment due" : "To deliver"}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </aside>
 
                   <div className="min-h-[520px] rounded-[24px] border-4 border-white/90 bg-[#FFF3E4] p-4 sm:p-6 lg:p-7">
-                    {selectedChallengeType ? (
+                    {selectedChallengeType || selectedChallengeTypeId === null ? (
                       <>
                         <div className="flex flex-col justify-between gap-3 border-b border-[#E9D6C1] pb-5 sm:flex-row sm:items-center">
                           <div>
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#B85A22]">{selectedChallengeType.serialCode}</p>
-                            <h3 className="mt-1 text-xl font-semibold text-[#351A0D]">{selectedChallengeType.name}</h3>
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#B85A22]">{selectedChallengeType?.serialCode ?? "ALL CATEGORIES"}</p>
+                            <h3 className="mt-1 text-xl font-semibold text-[#351A0D]">{selectedChallengeStudentId !== null ? students.find((student) => student.id === selectedChallengeStudentId)?.name ?? "User data" : selectedChallengeType?.name ?? "All challenges"}</h3>
                             <p className="mt-1 text-xs text-[#8E6B50]">User data with payment and delivery status</p>
                           </div>
                           <span className="w-fit rounded-full bg-white px-3 py-1.5 text-xs text-[#65452D]">{selectedChallengeBookings.length} bookings</span>
@@ -790,7 +809,7 @@ export function DashboardView() {
                             <div className="flex min-h-48 items-center justify-center px-4 text-center">
                               <div>
                                 <p className="text-sm font-medium text-[#65452D]">No booking data here yet</p>
-                                <p className="mt-1 text-xs text-[#8E6B50]">Bookings for {selectedChallengeType.name} will appear in this panel.</p>
+                                <p className="mt-1 text-xs text-[#8E6B50]">{selectedChallengeType ? `Bookings for ${selectedChallengeType.name} will appear in this panel.` : "Bookings across all challenge categories will appear here."}</p>
                               </div>
                             </div>
                           )}
