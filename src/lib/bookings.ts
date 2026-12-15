@@ -16,6 +16,8 @@ export interface ChallengeBooking {
 const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
 const API_BASE = (configuredApiUrl || (process.env.NODE_ENV === "development" ? "http://localhost:4000" : "")).replace(/\/$/, "");
 const LEGACY_BOOKINGS_KEY = "challange_bookings";
+const LEGACY_STUDENT_ID_MAP_KEY = "challange_legacy_student_id_map";
+const LEGACY_CHALLENGE_TYPE_ID_MAP_KEY = "challange_legacy_challenge_type_id_map";
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   if (!API_BASE) {
@@ -65,7 +67,18 @@ async function importLegacyBookings(
     return remoteBookings;
   }
 
-  const legacyBookings = localBookings.filter((booking) => booking.studentId === studentId);
+  let studentIdMap: Record<string, number> = {};
+  let challengeTypeIdMap: Record<string, number> = {};
+  try {
+    studentIdMap = JSON.parse(window.localStorage.getItem(LEGACY_STUDENT_ID_MAP_KEY) ?? "{}") as Record<string, number>;
+    challengeTypeIdMap = JSON.parse(window.localStorage.getItem(LEGACY_CHALLENGE_TYPE_ID_MAP_KEY) ?? "{}") as Record<string, number>;
+  } catch { /* Old sessions may not have migration maps yet. */ }
+  const remappedBookings = localBookings.map((booking) => ({
+    ...booking,
+    studentId: studentIdMap[String(booking.studentId)] ?? booking.studentId,
+    challengeTypeId: challengeTypeIdMap[String(booking.challengeTypeId)] ?? booking.challengeTypeId,
+  }));
+  const legacyBookings = remappedBookings.filter((booking) => booking.studentId === studentId);
   if (!legacyBookings.length) return remoteBookings;
 
   const merged = [...remoteBookings];

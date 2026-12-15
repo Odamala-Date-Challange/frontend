@@ -8,6 +8,7 @@ export interface ChallengeType {
 }
 
 const CHALLENGE_TYPES_KEY = "challange_types";
+const CHALLENGE_TYPE_ID_MAP_KEY = "challange_legacy_challenge_type_id_map";
 
 export async function getChallengeTypes(): Promise<ChallengeType[]> {
   const { challengeTypes } = await apiRequest<{ challengeTypes: ChallengeType[] }>("/api/challenge-types");
@@ -18,23 +19,27 @@ export async function getChallengeTypes(): Promise<ChallengeType[]> {
     if (!Array.isArray(legacy) || !legacy.length) return challengeTypes;
     const names = new Set(challengeTypes.map((item) => item.name.trim().toLowerCase()));
     const codes = new Set(challengeTypes.map((item) => item.serialCode.trim().toLowerCase()));
+    const idMap = JSON.parse(window.localStorage.getItem(CHALLENGE_TYPE_ID_MAP_KEY) ?? "{}") as Record<string, number>;
     const imported = new Set<number>();
     const merged = [...challengeTypes];
     for (const item of legacy) {
       if (!item?.name) continue;
       const serialCode = item.serialCode ?? item.description ?? "";
-      if (names.has(item.name.trim().toLowerCase()) || codes.has(serialCode.trim().toLowerCase())) { imported.add(item.id); continue; }
+      const existing = challengeTypes.find((candidate) => candidate.name.trim().toLowerCase() === item.name.trim().toLowerCase() || candidate.serialCode.trim().toLowerCase() === serialCode.trim().toLowerCase());
+      if (existing) { idMap[String(item.id)] = existing.id; imported.add(item.id); continue; }
       try {
         const saved = await addChallengeType({ name: item.name, serialCode });
         merged.push(saved);
         names.add(saved.name.trim().toLowerCase());
         codes.add(saved.serialCode.trim().toLowerCase());
+        idMap[String(item.id)] = saved.id;
         imported.add(item.id);
       } catch { /* Keep failed imports locally so they can be retried later. */ }
     }
     const remaining = legacy.filter((item) => !imported.has(item.id));
     if (remaining.length) window.localStorage.setItem(CHALLENGE_TYPES_KEY, JSON.stringify(remaining));
     else window.localStorage.removeItem(CHALLENGE_TYPES_KEY);
+    window.localStorage.setItem(CHALLENGE_TYPE_ID_MAP_KEY, JSON.stringify(idMap));
     return merged;
   } catch {
     return challengeTypes;
