@@ -359,7 +359,7 @@ export function DashboardView() {
         {/* Desktop Sidebar */}
         <aside className="hidden w-56 shrink-0 flex-col justify-between rounded-tr-2xl bg-[#F7DCC2] p-3 md:sticky md:top-0 md:flex md:h-[calc(100vh-7.75rem)]">
           <nav aria-label="Dashboard navigation" className="space-y-1.5 pt-2">
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.filter((item) => item.id !== "whatsapp" || session.isAdmin).map((item) => {
               const isUserGroup = item.id === "user";
               const isActive =
                 activeTab === item.id ||
@@ -1782,7 +1782,7 @@ export function DashboardView() {
         aria-label="Mobile navigation"
         className="fixed right-3 bottom-3 left-3 z-30 grid grid-cols-5 gap-1 rounded-2xl bg-[#F7DCC2] p-1.5 shadow-md md:hidden"
       >
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter((item) => item.id !== "whatsapp" || session.isAdmin).map((item) => {
           const isActive =
             activeTab === item.id ||
             (item.id === "user" &&
