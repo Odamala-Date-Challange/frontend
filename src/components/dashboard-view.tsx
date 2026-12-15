@@ -1,0 +1,1538 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import { QRCodeSVG } from "qrcode.react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  Add01Icon,
+  Analytics01Icon,
+  ArrowDown01Icon,
+  Calendar01Icon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  Copy01Icon,
+  Delete02Icon,
+  Home01Icon,
+  Logout01Icon,
+  PackageIcon,
+  QrCodeIcon,
+  RefreshIcon,
+  Settings01Icon,
+  UserGroupIcon,
+  UserIcon,
+  WhatsappIcon,
+} from "@hugeicons/core-free-icons";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { clearSession, getSession, UserSession } from "@/lib/session";
+import {
+  getStudents,
+  removeStudent,
+  StudentEntry,
+  updateStudentRoles,
+} from "@/lib/students";
+import {
+  addChallengeType,
+  ChallengeType,
+  getChallengeTypes,
+  removeChallengeType,
+} from "@/lib/challenge-types";
+import { cn } from "@/lib/utils";
+
+type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "backend";
+
+interface BackendHealthInfo {
+  apiStatus: string;
+}
+
+const BACKEND_API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
+
+const WHATSAPP_STORAGE_KEY = "challange_whatsapp_connection";
+
+const NAV_ITEMS = [
+  { id: "home" as const, label: "Home", icon: Home01Icon },
+  { id: "user" as const, label: "User", icon: UserIcon },
+  { id: "whatsapp" as const, label: "WhatsApp", icon: WhatsappIcon },
+  { id: "backend" as const, label: "Backend", icon: Analytics01Icon },
+];
+
+export function DashboardView() {
+  const router = useRouter();
+  const [session, setSession] = useState<UserSession | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [activeTab, setActiveTab] = useState<NavTab>("home");
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [openRoleDropdown, setOpenRoleDropdown] = useState<{
+    studentId: number;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [students, setStudents] = useState<StudentEntry[]>([]);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
+  const [bulkRole, setBulkRole] = useState("");
+  const [challengeTypes, setChallengeTypes] = useState<ChallengeType[]>([]);
+  const [typeName, setTypeName] = useState("");
+  const [typeSerialCode, setTypeSerialCode] = useState("");
+  const [whatsappLinkedAt, setWhatsappLinkedAt] = useState<string | null>(null);
+  const [qrSeed, setQrSeed] = useState("challange-wa-session-1");
+  const [backendHealth, setBackendHealth] = useState<BackendHealthInfo | null>(null);
+  const [backendCheckError, setBackendCheckError] = useState("");
+  const [backendChecking, setBackendChecking] = useState(false);
+
+  useEffect(() => {
+    const current = getSession();
+    const initialStudents = getStudents();
+    const initialTypes = getChallengeTypes();
+    const savedWa =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem(WHATSAPP_STORAGE_KEY)
+        : null;
+    void Promise.resolve().then(() => {
+      if (current?.loginType === "student") {
+        router.replace("/student-dashboard");
+        return;
+      }
+      if (!current || current.loginType !== "personal") {
+        router.replace("/login");
+        return;
+      }
+      setSession(current);
+      setStudents(initialStudents);
+      setChallengeTypes(initialTypes);
+      setWhatsappLinkedAt(savedWa);
+      setChecked(true);
+    });
+  }, [router]);
+
+  useEffect(() => {
+    if (activeTab !== "backend") return;
+    let isActive = true;
+    setBackendChecking(true);
+    setBackendCheckError("");
+    setBackendHealth(null);
+    void fetch(`${BACKEND_API_URL}/health`, { cache: "no-store" })
+      .then(async (response) => {
+        const result = await response.json() as BackendHealthInfo;
+        if (!response.ok) throw new Error(`Backend returned HTTP ${response.status}.`);
+        if (isActive) setBackendHealth(result);
+      })
+      .catch((error: unknown) => {
+        if (isActive) setBackendCheckError(error instanceof Error ? error.message : "Could not reach the backend.");
+      })
+      .finally(() => {
+        if (isActive) setBackendChecking(false);
+      });
+    return () => { isActive = false; };
+  }, [activeTab]);
+
+  function handleCreateChallengeType(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!typeName.trim()) {
+      toast.error("Please enter a challenge type name.");
+      return;
+    }
+    if (!typeSerialCode.trim()) {
+      toast.error("Please enter a serial code.");
+      return;
+    }
+    const created = addChallengeType({
+      name: typeName.trim(),
+      serialCode: typeSerialCode.trim(),
+    });
+    setChallengeTypes((prev) => [created, ...prev]);
+    setTypeName("");
+    setTypeSerialCode("");
+    toast.success("Challenge type created!");
+  }
+
+  function handleDeleteChallengeType(id: number) {
+    const updated = removeChallengeType(id);
+    setChallengeTypes(updated);
+    toast.success("Challenge type deleted.");
+  }
+
+  function handleConnectWhatsapp() {
+    const now = new Date().toISOString();
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(WHATSAPP_STORAGE_KEY, now);
+    }
+    setWhatsappLinkedAt(now);
+    toast.success("WhatsApp device connected!");
+  }
+
+  function handleDeleteWhatsappConnection() {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(WHATSAPP_STORAGE_KEY);
+    }
+    setWhatsappLinkedAt(null);
+    setQrSeed(`challange-wa-session-${Date.now()}`);
+    toast.success("WhatsApp connection deleted.");
+  }
+
+  function handleRefreshQr() {
+    setQrSeed(`challange-wa-session-${Date.now()}`);
+    toast("QR code refreshed");
+  }
+
+  function handleDeleteStudent(id: number) {
+    const updated = removeStudent(id);
+    setStudents(updated);
+    setSelectedStudentIds((ids) => ids.filter((selectedId) => selectedId !== id));
+    toast.success("Student removed.");
+  }
+
+  function handleToggleStudentRole(studentId: number, roleName: string) {
+    const target = students.find((s) => s.id === studentId);
+    const currentRoles = target?.roles ?? [];
+    const nextRoles = currentRoles.includes(roleName)
+      ? currentRoles.filter((r) => r !== roleName)
+      : [...currentRoles, roleName];
+    const updated = updateStudentRoles(studentId, nextRoles);
+    setStudents(updated);
+  }
+
+  function handleBulkDeleteStudents() {
+    let updated = students;
+    for (const id of selectedStudentIds) updated = removeStudent(id);
+    setStudents(updated);
+    setSelectedStudentIds([]);
+    toast.success("Selected students removed.");
+  }
+
+  function handleBulkAssignRole() {
+    if (!bulkRole) {
+      toast.error("Choose a category to assign.");
+      return;
+    }
+    let updated = students;
+    for (const id of selectedStudentIds) {
+      const student = updated.find((item) => item.id === id);
+      if (!student) continue;
+      updated = updateStudentRoles(id, [...new Set([...(student.roles ?? []), bulkRole])]);
+    }
+    setStudents(updated);
+    setSelectedStudentIds([]);
+    setBulkRole("");
+    toast.success(`Category assigned to ${selectedStudentIds.length} students.`);
+  }
+
+  function handleSignOut() {
+    clearSession();
+    router.push("/login");
+  }
+
+  function handleAddUser() {
+    toast("Coming Soon");
+  }
+
+  async function handleCopyFormLink() {
+    const formUrl = `${window.location.origin}/form`;
+    try {
+      await navigator.clipboard.writeText(formUrl);
+      toast.success("Form link copied!");
+    } catch {
+      toast.error("Unable to copy form link.");
+    }
+  }
+
+  if (!checked || !session) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
+        Loading dashboard...
+      </main>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen w-full flex-col bg-[#FFF8ED] text-[#2D160C]">
+      {/* Top Banner Header (Mobile inset rounded card / Desktop full-width rounded-b) */}
+      <header className="px-3 pt-3 md:px-0 md:pt-0">
+        {/* Mobile Banner */}
+        <div className="relative h-36 w-full overflow-hidden rounded-2xl shadow-xs md:hidden">
+          <Image
+            src="/Image/mobile_banner.jpg"
+            alt="Sheikh Fareed Auliya Da'wa College, Odamala"
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-center"
+          />
+        </div>
+
+        {/* Desktop Banner */}
+        <div className="relative hidden h-24 w-full overflow-hidden rounded-b-2xl shadow-xs md:block lg:h-28">
+          <Image
+            src="/Image/header_banner.jpg"
+            alt="Sheikh Fareed Auliya Da'wa College, Odamala"
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-center"
+          />
+        </div>
+      </header>
+
+      {/* Body: Desktop Left Sidebar + Main Content */}
+      <div className="flex flex-1 md:pt-3">
+        {/* Desktop Sidebar */}
+        <aside className="hidden w-56 shrink-0 flex-col justify-between rounded-tr-2xl bg-[#F7DCC2] p-3 md:sticky md:top-0 md:flex md:h-[calc(100vh-7.75rem)]">
+          <nav aria-label="Dashboard navigation" className="space-y-1.5 pt-2">
+            {NAV_ITEMS.map((item) => {
+              const isUserGroup = item.id === "user";
+              const isActive =
+                activeTab === item.id ||
+                (isUserGroup &&
+                  (activeTab === "user-roles" ||
+                    activeTab === "user-settings"));
+
+              if (isUserGroup) {
+                const submenuVisible = userMenuOpen;
+
+                return (
+                  <div key={item.id} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("user");
+                        setUserMenuOpen((prev) => !prev);
+                      }}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors duration-150",
+                        activeTab === "user"
+                          ? "bg-[#E6BE98] font-semibold text-black shadow-2xs"
+                          : "text-neutral-900 hover:bg-[#EED0B4] hover:text-black"
+                      )}
+                    >
+                      <span className="flex items-center gap-3">
+                        <HugeiconsIcon
+                          icon={item.icon}
+                          size={19}
+                          strokeWidth={1.75}
+                        />
+                        <span>{item.label}</span>
+                      </span>
+                      <HugeiconsIcon
+                        icon={ArrowDown01Icon}
+                        size={16}
+                        strokeWidth={1.75}
+                        className={cn(
+                          "transition-transform duration-200",
+                          submenuVisible ? "rotate-180" : "rotate-0"
+                        )}
+                      />
+                    </button>
+
+                    {submenuVisible && (
+                      <div className="space-y-1 pl-5 animate-in fade-in-0 slide-in-from-top-1 duration-150">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("user-roles")}
+                          className={cn(
+                            "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors duration-150",
+                            activeTab === "user-roles"
+                              ? "bg-[#E6BE98] font-semibold text-black shadow-2xs"
+                              : "text-neutral-800 hover:bg-[#EED0B4] hover:text-black"
+                          )}
+                        >
+                          <HugeiconsIcon
+                            icon={UserGroupIcon}
+                            size={16}
+                            strokeWidth={1.75}
+                          />
+                          <span>Roles</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("user-settings")}
+                          className={cn(
+                            "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors duration-150",
+                            activeTab === "user-settings"
+                              ? "bg-[#E6BE98] font-semibold text-black shadow-2xs"
+                              : "text-neutral-800 hover:bg-[#EED0B4] hover:text-black"
+                          )}
+                        >
+                          <HugeiconsIcon
+                            icon={Settings01Icon}
+                            size={16}
+                            strokeWidth={1.75}
+                          />
+                          <span>Settings</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors duration-150",
+                    isActive
+                      ? "bg-[#E6BE98] font-semibold text-black shadow-2xs"
+                      : "text-neutral-900 hover:bg-[#EED0B4] hover:text-black"
+                  )}
+                >
+                  <HugeiconsIcon
+                    icon={item.icon}
+                    size={19}
+                    strokeWidth={1.75}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Bottom Username (click to reveal Sign Out) */}
+          <div className="relative border-t border-black/10 pt-3">
+            {signOutOpen && (
+              <div className="mb-2 rounded-xl border border-black/10 bg-white p-1 shadow-md animate-in fade-in-0 slide-in-from-bottom-2 duration-150">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-neutral-900 transition-colors duration-150 hover:bg-[#D14309] hover:text-white"
+                >
+                  <HugeiconsIcon
+                    icon={Logout01Icon}
+                    size={18}
+                    strokeWidth={1.75}
+                  />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSignOutOpen((prev) => !prev)}
+              aria-expanded={signOutOpen}
+              className={cn(
+                "flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold text-black transition-colors duration-150",
+                signOutOpen ? "bg-[#E6BE98]" : "hover:bg-[#EED0B4]"
+              )}
+            >
+              <HugeiconsIcon icon={UserIcon} size={18} strokeWidth={1.75} />
+              <span className="truncate">{session.username}</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Content Area */}
+        <main className="min-w-0 flex-1 bg-white p-4 pb-24 sm:p-6 md:p-8">
+          <div className="w-full">
+            {activeTab === "home" && (
+              <div className="space-y-6">
+                {/* Greeting Header */}
+                <div>
+                  <h1 className="font-sans text-3xl font-bold leading-tight tracking-tight text-black sm:text-4xl">
+                    Hi{" "}
+                    <span className="text-neutral-500">{session.username}</span>,
+                    <br />
+                    Manage with care.
+                  </h1>
+                </div>
+
+                {/* Rounded Dashboard Panel */}
+                <div className="space-y-4 rounded-3xl border border-neutral-100 bg-neutral-50/80 p-4 sm:p-6">
+                  {/* Top Row: 2x2 Stat Cards + Progress Donut */}
+                  <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                      {/* Total Packs */}
+                      <div className="flex flex-col justify-between rounded-2xl bg-[#FBEAD6] p-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#9C3308]">
+                          <HugeiconsIcon
+                            icon={PackageIcon}
+                            size={16}
+                            strokeWidth={1.75}
+                          />
+                          <span>Total Packs</span>
+                        </div>
+                        <div className="mt-4">
+                          <p className="text-3xl font-bold text-black">0</p>
+                          <p className="mt-0.5 text-xs text-neutral-600">
+                            recorded so far
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Contributors */}
+                      <div className="flex flex-col justify-between rounded-2xl bg-[#F9E6B8] p-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#8A5A00]">
+                          <HugeiconsIcon
+                            icon={UserGroupIcon}
+                            size={16}
+                            strokeWidth={1.75}
+                          />
+                          <span>Contributors</span>
+                        </div>
+                        <div className="mt-4">
+                          <p className="text-3xl font-bold text-black">
+                            {students.length}
+                          </p>
+                          <p className="mt-0.5 text-xs text-neutral-600">
+                            across all classes
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Delivered */}
+                      <div className="flex flex-col justify-between rounded-2xl bg-[#FADAD1] p-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#B83906]">
+                          <HugeiconsIcon
+                            icon={CheckmarkCircle02Icon}
+                            size={16}
+                            strokeWidth={1.75}
+                          />
+                          <span>Delivered</span>
+                        </div>
+                        <div className="mt-4">
+                          <p className="text-3xl font-bold text-black">0</p>
+                          <p className="mt-0.5 text-xs text-neutral-600">
+                            of 0 target
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Pending */}
+                      <div className="flex flex-col justify-between rounded-2xl bg-[#F7DCC2] p-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#8F3D14]">
+                          <HugeiconsIcon
+                            icon={Clock01Icon}
+                            size={16}
+                            strokeWidth={1.75}
+                          />
+                          <span>Pending</span>
+                        </div>
+                        <div className="mt-4">
+                          <p className="text-3xl font-bold text-black">0</p>
+                          <p className="mt-0.5 text-xs text-neutral-600">
+                            not confirmed
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Progress Donut Card */}
+                    <div className="flex h-full flex-col justify-between rounded-2xl border border-neutral-200/70 bg-white p-5">
+                      <p className="text-sm font-semibold text-black">
+                        Challenge Progress
+                      </p>
+
+                      <div className="my-auto flex flex-wrap items-center justify-center gap-6 py-4 sm:justify-start">
+                        <div className="relative flex h-28 w-28 items-center justify-center">
+                          <svg
+                            viewBox="0 0 100 100"
+                            className="h-full w-full -rotate-90"
+                            aria-hidden="true"
+                          >
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="38"
+                              fill="none"
+                              stroke="#F3EFEA"
+                              strokeWidth="12"
+                            />
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="38"
+                              fill="none"
+                              stroke="#D14309"
+                              strokeWidth="12"
+                              strokeDasharray="238.76"
+                              strokeDashoffset="238.76"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                          <div className="absolute text-center">
+                            <p className="text-lg font-bold leading-none text-black">
+                              0%
+                            </p>
+                            <p className="mt-0.5 text-[10px] text-neutral-500">
+                              completed
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 text-xs text-neutral-600">
+                          <div className="flex items-center gap-2">
+                            <span className="h-2 w-2 rounded-full bg-[#D14309]" />
+                            <span>Delivered</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="h-2 w-2 rounded-full bg-[#E6BE98]" />
+                            <span>Pending</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-neutral-500">
+                        Account:{" "}
+                        <span className="font-medium capitalize text-black">
+                          {session.loginType}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Bottom Row: Today's Updates + Collection Analytics */}
+                  <div className="grid gap-4 lg:grid-cols-[1fr_1.5fr]">
+                    {/* Today's Updates */}
+                    <div className="flex flex-col justify-between rounded-2xl border border-neutral-200/70 bg-white p-5">
+                      <p className="text-sm font-semibold text-black">
+                        Today&rsquo;s updates
+                      </p>
+                      <div className="flex flex-col items-center justify-center py-8 text-center">
+                        <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FBEAD6] text-[#D14309]">
+                          <HugeiconsIcon
+                            icon={Calendar01Icon}
+                            size={26}
+                            strokeWidth={1.75}
+                          />
+                        </div>
+                        <p className="text-sm font-semibold text-black">
+                          No entries today
+                        </p>
+                        <p className="mt-0.5 text-xs text-neutral-500">
+                          New challange collections will appear here.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Collection Analytics */}
+                    <div className="flex flex-col justify-between rounded-2xl border border-neutral-200/70 bg-white p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-black">
+                          Collection analytics
+                        </p>
+                        <div className="flex items-center gap-1.5 text-xs text-neutral-500">
+                          <HugeiconsIcon
+                            icon={Analytics01Icon}
+                            size={15}
+                            strokeWidth={1.75}
+                          />
+                          <span>Today</span>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex flex-col justify-end">
+                        <div className="flex gap-3">
+                          <div className="flex flex-col justify-between pb-5 text-[11px] text-neutral-400">
+                            <span>4</span>
+                            <span>3</span>
+                            <span>2</span>
+                            <span>1</span>
+                            <span>0</span>
+                          </div>
+                          <div className="flex-1">
+                            <div className="relative flex h-36 flex-col justify-between">
+                              <div className="border-b border-dashed border-neutral-200" />
+                              <div className="border-b border-dashed border-neutral-200" />
+                              <div className="border-b border-dashed border-neutral-200" />
+                              <div className="border-b border-dashed border-neutral-200" />
+                              <div className="border-b-2 border-[#D14309]" />
+                            </div>
+                            <div className="mt-2 flex justify-between text-[10px] text-neutral-500 sm:text-[11px]">
+                              <span>12 AM</span>
+                              <span>4 AM</span>
+                              <span>8 AM</span>
+                              <span>12 PM</span>
+                              <span>4 PM</span>
+                              <span>8 PM</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "backend" && (
+              <section className="flex min-h-[360px] items-center justify-center">
+                <p role="status" className={`text-2xl font-bold ${backendCheckError ? "text-red-700" : "text-emerald-700"}`}>
+                  {backendChecking ? "Checking API..." : backendCheckError ? "API Disconnected" : backendHealth?.apiStatus === "online" ? "API Connected" : "API Disconnected"}
+                </p>
+              </section>
+            )}
+{activeTab === "user" && (
+              <div className="space-y-5">
+                {/* Mobile Submenu Switcher */}
+                <div className="flex flex-wrap gap-2 md:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user")}
+                    className="rounded-xl bg-[#E6BE98] px-3.5 py-1.5 text-xs font-semibold text-black"
+                  >
+                    Users
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user-roles")}
+                    className="rounded-xl bg-neutral-100 px-3.5 py-1.5 text-xs font-medium text-neutral-700"
+                  >
+                    Roles
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user-settings")}
+                    className="rounded-xl bg-neutral-100 px-3.5 py-1.5 text-xs font-medium text-neutral-700"
+                  >
+                    Settings
+                  </button>
+                </div>
+
+                {/* Header Row: Title + Copy Link & Add User Buttons */}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="font-sans text-xl font-bold tracking-tight text-black sm:text-2xl">
+                      User Management
+                    </h2>
+                    <p className="text-xs text-neutral-600 sm:text-sm">
+                      Helps to Sort Students / Collections Data
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Button
+                      type="button"
+                      onClick={() => void handleCopyFormLink()}
+                      className="h-10 gap-2 rounded-xl bg-[#F59E0B] px-4 text-sm font-semibold text-black shadow-none hover:bg-[#D97706] hover:text-white"
+                    >
+                      <HugeiconsIcon
+                        icon={Copy01Icon}
+                        size={16}
+                        strokeWidth={1.75}
+                      />
+                      <span>Copy Link</span>
+                    </Button>
+
+                    <Button
+                      type="button"
+                      onClick={handleAddUser}
+                      className="h-10 gap-2 rounded-xl bg-[#D14309] px-4 text-sm font-semibold text-white shadow-none hover:bg-[#B83906]"
+                    >
+                      <HugeiconsIcon
+                        icon={Add01Icon}
+                        size={16}
+                        strokeWidth={1.75}
+                      />
+                      <span>Add User</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {/* 2-Column Grid: Table Left + Analytics Right */}
+                <div className="grid gap-4 lg:grid-cols-[2.2fr_1fr]">
+                  {/* Students Table Panel */}
+                  <div className="min-h-[360px] overflow-hidden rounded-2xl bg-[#FBEAE8]">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[580px] text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-black/10 text-xs font-semibold text-neutral-800 sm:text-sm">
+                            <th className="px-4 py-3">id</th>
+                            <th className="px-4 py-3">Admission_No</th>
+                            <th className="px-4 py-3">Name</th>
+                            <th className="px-4 py-3">Mobile Number</th>
+                            <th className="px-4 py-3">Class</th>
+                            <th className="px-4 py-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-black/5">
+                          {students.length > 0 ? (
+                            students.map((student) => (
+                              <tr
+                                key={student.id}
+                                className="transition-colors hover:bg-black/[0.03]"
+                              >
+                                <td className="px-4 py-3 font-medium text-neutral-700">
+                                  {student.id}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs text-neutral-800 sm:text-sm">
+                                  {student.admissionNo}
+                                </td>
+                                <td className="px-4 py-3 font-medium text-black">
+                                  {student.name}
+                                </td>
+                                <td className="px-4 py-3 text-neutral-700">
+                                  {student.phoneNumber || "—"}
+                                </td>
+                                <td className="px-4 py-3 text-neutral-700">
+                                  Class {student.studentClass}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleDeleteStudent(student.id)
+                                    }
+                                    aria-label={`Delete ${student.name}`}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-red-100 hover:text-red-700"
+                                  >
+                                    <HugeiconsIcon
+                                      icon={Delete02Icon}
+                                      size={16}
+                                      strokeWidth={1.75}
+                                    />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td
+                                colSpan={6}
+                                className="px-4 py-16 text-center text-sm text-neutral-500"
+                              >
+                                No student entries yet. Click{" "}
+                                <span className="font-semibold text-black">
+                                  Copy Link
+                                </span>{" "}
+                                to share the form.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Analytics Panel */}
+                  <div className="flex flex-col justify-between rounded-2xl bg-[#FDF2DF] p-5">
+                    <div>
+                      <h3 className="text-base font-bold text-black">
+                        Analytics
+                      </h3>
+                      <p className="mt-0.5 text-xs text-neutral-600">
+                        Student submissions summary
+                      </p>
+
+                      <div className="mt-4 grid grid-cols-2 gap-2.5">
+                        <div className="rounded-xl bg-white/80 p-3">
+                          <p className="text-xs text-neutral-500">Total</p>
+                          <p className="mt-0.5 text-2xl font-bold text-black">
+                            {students.length}
+                          </p>
+                        </div>
+                        <div className="rounded-xl bg-white/80 p-3">
+                          <p className="text-xs text-neutral-500">Classes</p>
+                          <p className="mt-0.5 text-2xl font-bold text-black">
+                            {
+                              new Set(students.map((s) => s.studentClass)).size
+                            }
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 space-y-2">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-neutral-600">
+                          By Class
+                        </p>
+                        {students.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {Array.from({ length: 10 }, (_, i) => String(i + 1))
+                              .map((cls) => ({
+                                cls,
+                                count: students.filter(
+                                  (s) => s.studentClass === cls
+                                ).length,
+                              }))
+                              .filter((item) => item.count > 0)
+                              .map((item) => (
+                                <div
+                                  key={item.cls}
+                                  className="flex items-center justify-between rounded-lg bg-white/70 px-3 py-1.5 text-xs"
+                                >
+                                  <span className="font-medium text-neutral-800">
+                                    Class {item.cls}
+                                  </span>
+                                  <span className="font-bold text-[#D14309]">
+                                    {item.count}
+                                  </span>
+                                </div>
+                              ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-neutral-500">
+                            No class data recorded yet.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "user-roles" && (
+              <div className="space-y-5">
+                {/* Mobile Submenu Switcher */}
+                <div className="flex flex-wrap gap-2 md:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user")}
+                    className="rounded-xl bg-neutral-100 px-3.5 py-1.5 text-xs font-medium text-neutral-700"
+                  >
+                    Users
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user-roles")}
+                    className="rounded-xl bg-[#E6BE98] px-3.5 py-1.5 text-xs font-semibold text-black"
+                  >
+                    Roles
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user-settings")}
+                    className="rounded-xl bg-neutral-100 px-3.5 py-1.5 text-xs font-medium text-neutral-700"
+                  >
+                    Settings
+                  </button>
+                </div>
+
+                <div>
+                  <h2 className="font-sans text-xl font-bold tracking-tight text-black sm:text-2xl">
+                    User Roles
+                  </h2>
+                  <p className="text-xs text-neutral-600 sm:text-sm">
+                    Assign one or multiple challenge types from Settings to each
+                    user.
+                  </p>
+                </div>
+
+                <div className="min-h-[360px] rounded-2xl bg-[#FBEAE8]">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[760px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-black/10 text-xs font-semibold text-neutral-800 sm:text-sm">
+                          <th className="px-4 py-3"><input type="checkbox" aria-label="Select all students" checked={students.length > 0 && selectedStudentIds.length === students.length} onChange={(e) => setSelectedStudentIds(e.target.checked ? students.map((student) => student.id) : [])} className="h-4 w-4 accent-[#D14309]" /></th>
+                          <th className="px-4 py-3">id</th>
+                          <th className="px-4 py-3">Admission_No</th>
+                          <th className="px-4 py-3">Name</th>
+                          <th className="px-4 py-3">Class</th>
+                          <th className="px-4 py-3">Role</th>
+                          <th className="px-4 py-3">Username</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-black/5">
+                        {students.length > 0 ? (
+                          students.map((student) => {
+                            const selectedRoles = student.roles ?? [];
+                            const isOpen =
+                              openRoleDropdown?.studentId === student.id;
+                            return (
+                              <tr
+                                key={student.id}
+                                className="transition-colors hover:bg-black/[0.03]"
+                              >
+                              <td className="px-4 py-3"><input type="checkbox" aria-label={`Select ${student.name}`} checked={selectedStudentIds.includes(student.id)} onChange={(e) => setSelectedStudentIds((ids) => e.target.checked ? [...ids, student.id] : ids.filter((id) => id !== student.id))} className="h-4 w-4 accent-[#D14309]" /></td>
+                              <td className="px-4 py-3 font-medium text-neutral-700">
+                                  {student.id}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs text-neutral-800 sm:text-sm">
+                                  {student.admissionNo}
+                                </td>
+                                <td className="px-4 py-3 font-medium text-black">
+                                  {student.name}
+                                </td>
+                                <td className="px-4 py-3 text-neutral-700">
+                                  Class {student.studentClass}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      if (isOpen) {
+                                        setOpenRoleDropdown(null);
+                                        return;
+                                      }
+                                      const rect =
+                                        e.currentTarget.getBoundingClientRect();
+                                      setOpenRoleDropdown({
+                                        studentId: student.id,
+                                        top: rect.bottom + 6,
+                                        left: Math.min(
+                                          rect.left,
+                                          window.innerWidth - 240
+                                        ),
+                                      });
+                                    }}
+                                    className="flex min-w-[180px] items-center justify-between gap-2 rounded-xl border border-black/10 bg-white px-3 py-1.5 text-xs font-medium text-black transition-colors hover:bg-neutral-50"
+                                  >
+                                    <span className="truncate">
+                                      {selectedRoles.length > 0
+                                        ? selectedRoles.join(", ")
+                                        : "Select roles"}
+                                    </span>
+                                    <HugeiconsIcon
+                                      icon={ArrowDown01Icon}
+                                      size={14}
+                                      strokeWidth={1.75}
+                                      className={cn(
+                                        "shrink-0 transition-transform duration-150",
+                                        isOpen ? "rotate-180" : "rotate-0"
+                                      )}
+                                    />
+                                  </button>
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs text-neutral-800 sm:text-sm">
+                                  {selectedRoles.length > 0 ? (
+                                    <div className="flex items-center gap-2 whitespace-nowrap">
+                                      {selectedRoles.map((role, index) => {
+                                        const roleType = challengeTypes.find(
+                                          (type) => type.name === role
+                                        );
+                                        return roleType?.serialCode ? (
+                                          <span key={role}>
+                                            {index > 0 ? ", " : ""}
+                                            {roleType.serialCode}{student.admissionNo}
+                                          </span>
+                                        ) : null;
+                                      })}
+                                    </div>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleDeleteStudent(student.id)
+                                    }
+                                    aria-label={`Delete ${student.name}`}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-red-100 hover:text-red-700"
+                                  >
+                                    <HugeiconsIcon
+                                      icon={Delete02Icon}
+                                      size={16}
+                                      strokeWidth={1.75}
+                                    />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr>
+                            <td
+                              colSpan={8}
+                              className="px-4 py-16 text-center text-sm text-neutral-500"
+                            >
+                              No student entries yet. Submit entries via the{" "}
+                              <span className="font-semibold text-black">
+                                /form
+                              </span>{" "}
+                              page.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  {selectedStudentIds.length > 0 && (
+                    <div className="fixed bottom-5 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-fit -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-black/10 bg-white px-4 py-3 shadow-lg">
+                      <span className="text-sm font-medium text-neutral-700">{selectedStudentIds.length} selected</span>
+                      <select aria-label="Category to assign" value={bulkRole} onChange={(e) => setBulkRole(e.target.value)} className="h-9 rounded-lg border border-black/10 bg-white px-3 text-sm">
+                        <option value="">Select category</option>
+                        {challengeTypes.map((type) => <option key={type.id} value={type.name}>{type.name}</option>)}
+                      </select>
+                      <Button type="button" onClick={handleBulkAssignRole} className="h-9 rounded-lg bg-[#D14309] px-3 text-sm text-white hover:bg-[#B83906]">Assign category</Button>
+                      <Button type="button" onClick={handleBulkDeleteStudents} variant="outline" className="h-9 rounded-lg border-red-200 px-3 text-sm text-red-700 hover:bg-red-50">Delete selected</Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "user-settings" && (
+              <div className="space-y-5">
+                {/* Mobile Submenu Switcher */}
+                <div className="flex flex-wrap gap-2 md:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user")}
+                    className="rounded-xl bg-neutral-100 px-3.5 py-1.5 text-xs font-medium text-neutral-700"
+                  >
+                    Users
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user-roles")}
+                    className="rounded-xl bg-neutral-100 px-3.5 py-1.5 text-xs font-medium text-neutral-700"
+                  >
+                    Roles
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("user-settings")}
+                    className="rounded-xl bg-[#E6BE98] px-3.5 py-1.5 text-xs font-semibold text-black"
+                  >
+                    Settings
+                  </button>
+                </div>
+
+                <div>
+                  <h2 className="font-sans text-xl font-bold tracking-tight text-black sm:text-2xl">
+                    Challenge Settings
+                  </h2>
+                  <p className="text-xs text-neutral-600 sm:text-sm">
+                    Create and manage challenge types such as Individual or
+                    Mahall.
+                  </p>
+                </div>
+
+                <div className="grid gap-5 lg:grid-cols-[1fr_1.6fr]">
+                  {/* Create Challenge Type Form */}
+                  <Card className="rounded-2xl border-neutral-200 bg-white shadow-xs">
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-base font-bold text-black">
+                        Create Challenge Type
+                      </CardTitle>
+                      <CardDescription className="text-xs text-neutral-600">
+                        Add a new challenge category type.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <form
+                        onSubmit={handleCreateChallengeType}
+                        className="space-y-4"
+                      >
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="type-name"
+                            className="text-sm font-medium text-neutral-800"
+                          >
+                            Type Name
+                          </label>
+                          <Input
+                            id="type-name"
+                            type="text"
+                            placeholder="e.g. Individual, Mahall"
+                            value={typeName}
+                            onChange={(e) => setTypeName(e.target.value)}
+                            className="h-11 rounded-xl border-neutral-200 text-base text-black placeholder:text-neutral-400 focus-visible:ring-[#D14309] sm:text-sm"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="type-serial-code"
+                            className="text-sm font-medium text-neutral-800"
+                          >
+                            Serial Code
+                          </label>
+                          <Input
+                            id="type-serial-code"
+                            type="text"
+                            placeholder="e.g. IND-001"
+                            value={typeSerialCode}
+                            onChange={(e) => setTypeSerialCode(e.target.value)}
+                            className="h-11 rounded-xl border-neutral-200 text-base text-black placeholder:text-neutral-400 focus-visible:ring-[#D14309] sm:text-sm"
+                          />
+                        </div>
+
+                        <Button
+                          type="submit"
+                          className="h-11 w-full gap-2 rounded-xl bg-[#D14309] text-sm font-semibold text-white shadow-none hover:bg-[#B83906]"
+                        >
+                          <HugeiconsIcon
+                            icon={Add01Icon}
+                            size={17}
+                            strokeWidth={1.75}
+                          />
+                          <span>Create Challenge Type</span>
+                        </Button>
+                      </form>
+                    </CardContent>
+                  </Card>
+
+                  {/* Challenge Types Table */}
+                  <div className="min-h-[300px] overflow-hidden rounded-2xl bg-[#FBEAE8]">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[440px] text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-black/10 text-xs font-semibold text-neutral-800 sm:text-sm">
+                            <th className="px-4 py-3">id</th>
+                            <th className="px-4 py-3">Type Name</th>
+                            <th className="px-4 py-3">Serial Code</th>
+                            <th className="px-4 py-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-black/5">
+                          {challengeTypes.length > 0 ? (
+                            challengeTypes.map((item) => (
+                              <tr
+                                key={item.id}
+                                className="transition-colors hover:bg-black/[0.03]"
+                              >
+                                <td className="px-4 py-3 font-medium text-neutral-700">
+                                  {item.id}
+                                </td>
+                                <td className="px-4 py-3 font-semibold text-black">
+                                  {item.name}
+                                </td>
+                                <td className="px-4 py-3 text-neutral-700">
+                                  {item.serialCode || "—"}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleDeleteChallengeType(item.id)
+                                    }
+                                    aria-label={`Delete ${item.name}`}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-red-100 hover:text-red-700"
+                                  >
+                                    <HugeiconsIcon
+                                      icon={Delete02Icon}
+                                      size={16}
+                                      strokeWidth={1.75}
+                                    />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td
+                                colSpan={4}
+                                className="px-4 py-14 text-center text-sm text-neutral-500"
+                              >
+                                No challenge types created yet. Use the form to
+                                add types by name.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "whatsapp" && (
+              <div className="space-y-5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="font-sans text-xl font-bold tracking-tight text-black sm:text-2xl">
+                      WhatsApp Linked Devices
+                    </h2>
+                    <p className="text-xs text-neutral-600 sm:text-sm">
+                      Link your WhatsApp account to send automated challenge
+                      updates.
+                    </p>
+                  </div>
+
+                  {whatsappLinkedAt ? (
+                    <span className="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      Connected
+                    </span>
+                  ) : (
+                    <span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+                      <HugeiconsIcon
+                        icon={QrCodeIcon}
+                        size={14}
+                        strokeWidth={1.75}
+                      />
+                      Waiting for scan
+                    </span>
+                  )}
+                </div>
+
+                {whatsappLinkedAt ? (
+                  <Card className="rounded-2xl border-emerald-200 bg-white shadow-xs">
+                    <CardHeader className="pb-3">
+                      <div className="flex items-center gap-2.5 text-emerald-700">
+                        <HugeiconsIcon
+                          icon={CheckmarkCircle02Icon}
+                          size={22}
+                          strokeWidth={1.75}
+                        />
+                        <CardTitle className="text-xl font-bold text-black">
+                          WhatsApp Connected
+                        </CardTitle>
+                      </div>
+                      <CardDescription className="text-sm text-neutral-600">
+                        Your WhatsApp session is active and ready.
+                      </CardDescription>
+                    </CardHeader>
+
+                    <CardContent className="space-y-4">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3.5">
+                          <p className="text-xs font-medium text-neutral-500">
+                            Status
+                          </p>
+                          <p className="mt-1 text-base font-semibold text-emerald-700">
+                            Connected
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3.5">
+                          <p className="text-xs font-medium text-neutral-500">
+                            Linked At
+                          </p>
+                          <p className="mt-1 text-sm font-medium text-black">
+                            {new Date(whatsappLinkedAt).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="pt-1">
+                        <Button
+                          type="button"
+                          onClick={handleDeleteWhatsappConnection}
+                          className="h-11 gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white shadow-none hover:bg-red-700"
+                        >
+                          <HugeiconsIcon
+                            icon={Delete02Icon}
+                            size={18}
+                            strokeWidth={1.75}
+                          />
+                          <span>Delete Connection</span>
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Card className="rounded-2xl border-neutral-200 bg-white shadow-xs">
+                    <CardContent className="grid gap-6 p-6 md:grid-cols-[1.2fr_1fr] md:items-center">
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-2 text-[#16A34A]">
+                          <HugeiconsIcon
+                            icon={WhatsappIcon}
+                            size={22}
+                            strokeWidth={1.75}
+                          />
+                          <span className="text-sm font-bold text-black">
+                            Link a Device with QR Code
+                          </span>
+                        </div>
+
+                        <ol className="space-y-2.5 text-sm text-neutral-700">
+                          <li className="flex items-start gap-2.5">
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F7DCC2] text-xs font-bold text-black">
+                              1
+                            </span>
+                            <span>
+                              Open <strong>WhatsApp</strong> on your phone.
+                            </span>
+                          </li>
+                          <li className="flex items-start gap-2.5">
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F7DCC2] text-xs font-bold text-black">
+                              2
+                            </span>
+                            <span>
+                              Tap <strong>Menu</strong> or{" "}
+                              <strong>Settings</strong> and select{" "}
+                              <strong>Linked Devices</strong>.
+                            </span>
+                          </li>
+                          <li className="flex items-start gap-2.5">
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F7DCC2] text-xs font-bold text-black">
+                              3
+                            </span>
+                            <span>
+                              Tap <strong>Link a Device</strong> and point your
+                              phone at this QR code.
+                            </span>
+                          </li>
+                        </ol>
+
+                        <div className="flex flex-wrap gap-2.5 pt-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleRefreshQr}
+                            className="h-10 gap-2 rounded-xl border-neutral-200 px-4 text-sm font-medium text-black hover:bg-neutral-100"
+                          >
+                            <HugeiconsIcon
+                              icon={RefreshIcon}
+                              size={16}
+                              strokeWidth={1.75}
+                            />
+                            <span>Refresh QR</span>
+                          </Button>
+
+                          <Button
+                            type="button"
+                            onClick={handleConnectWhatsapp}
+                            className="h-10 gap-2 rounded-xl bg-[#D14309] px-4 text-sm font-semibold text-white shadow-none hover:bg-[#B83906]"
+                          >
+                            <HugeiconsIcon
+                              icon={CheckmarkCircle02Icon}
+                              size={16}
+                              strokeWidth={1.75}
+                            />
+                            <span>Mark Connected</span>
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col items-center justify-center rounded-2xl border border-neutral-200 bg-neutral-50/70 p-6">
+                        <div className="rounded-2xl bg-white p-4 shadow-xs">
+                          <QRCodeSVG
+                            value={`https://wa.me/link?session=${qrSeed}`}
+                            size={190}
+                            bgColor="#FFFFFF"
+                            fgColor="#111111"
+                            level="M"
+                          />
+                        </div>
+                        <p className="mt-3 text-xs text-neutral-500">
+                          Scan with WhatsApp Linked Devices
+                        </p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Role Multi-Select Overlay Dropdown */}
+      {openRoleDropdown && (
+        <>
+          <div
+            onClick={() => setOpenRoleDropdown(null)}
+            className="fixed inset-0 z-40"
+          />
+          <div
+            style={{
+              top: openRoleDropdown.top,
+              left: openRoleDropdown.left,
+            }}
+            className="fixed z-50 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl animate-in fade-in-0 zoom-in-95 duration-150"
+          >
+            {challengeTypes.length > 0 ? (
+              <div className="max-h-52 space-y-1 overflow-y-auto">
+                {challengeTypes.map((ct) => {
+                  const targetStudent = students.find(
+                    (s) => s.id === openRoleDropdown.studentId
+                  );
+                  const checkedRole = (targetStudent?.roles ?? []).includes(
+                    ct.name
+                  );
+                  return (
+                    <label
+                      key={ct.id}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-neutral-800 transition-colors hover:bg-[#FBEAD6]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checkedRole}
+                        onChange={() =>
+                          handleToggleStudentRole(
+                            openRoleDropdown.studentId,
+                            ct.name
+                          )
+                        }
+                        className="h-3.5 w-3.5 accent-[#D14309]"
+                      />
+                      <span className="truncate">{ct.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenRoleDropdown(null);
+                  setActiveTab("user-settings");
+                }}
+                className="w-full rounded-lg px-2.5 py-2 text-left text-xs text-neutral-600 hover:bg-neutral-100"
+              >
+                No types yet. Click to add in Settings.
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Mobile Floating Sign Out Popover */}
+      {signOutOpen && (
+        <div className="fixed right-3 bottom-21 z-40 rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-150 md:hidden">
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-neutral-900 transition-colors duration-150 hover:bg-[#D14309] hover:text-white"
+          >
+            <HugeiconsIcon icon={Logout01Icon} size={18} strokeWidth={1.75} />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      )}
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed right-3 bottom-3 left-3 z-30 grid grid-cols-5 gap-1 rounded-2xl bg-[#F7DCC2] p-1.5 shadow-md md:hidden"
+      >
+        {NAV_ITEMS.map((item) => {
+          const isActive =
+            activeTab === item.id ||
+            (item.id === "user" &&
+              (activeTab === "user-roles" || activeTab === "user-settings"));
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(item.id);
+                setSignOutOpen(false);
+              }}
+              className={cn(
+                "flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-medium transition-colors duration-150",
+                isActive
+                  ? "bg-[#E6BE98] font-semibold text-black"
+                  : "text-neutral-800 hover:bg-[#EED0B4]"
+              )}
+            >
+              <HugeiconsIcon icon={item.icon} size={18} strokeWidth={1.75} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => setSignOutOpen((prev) => !prev)}
+          aria-expanded={signOutOpen}
+          className={cn(
+            "flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-xs font-semibold text-black transition-colors duration-150",
+            signOutOpen ? "bg-[#E6BE98]" : "hover:bg-[#EED0B4]"
+          )}
+        >
+          <HugeiconsIcon icon={UserIcon} size={18} strokeWidth={1.75} />
+          <span className="max-w-full truncate">{session.username}</span>
+        </button>
+      </nav>
+    </div>
+  );
+}
+

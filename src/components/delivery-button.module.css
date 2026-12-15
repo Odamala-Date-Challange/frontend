@@ -1,0 +1,216 @@
+.deliveryButton {
+  white-space: nowrap;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.deliveryOverlay {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(35 20 12 / 45%);
+  backdrop-filter: blur(3px);
+}
+
+.deliveryDialog {
+  width: min(100%, 400px);
+  overflow: hidden;
+  border: 1px solid #ead7c3;
+  border-radius: 24px;
+  background: #fffdfa;
+  padding: 28px 24px 24px;
+  text-align: center;
+  box-shadow: 0 24px 70px rgb(45 22 12 / 22%);
+  animation: dialogIn 300ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.deliveryAnimation {
+  position: relative;
+  width: 280px;
+  height: 116px;
+  max-width: 100%;
+  margin: 20px auto 0;
+  perspective: 650px;
+  transform-style: preserve-3d;
+}
+
+.road {
+  position: absolute;
+  right: 5%;
+  bottom: 16px;
+  left: 5%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #e9ded2;
+}
+
+.road span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f6a53a, #e85119, #16bf78);
+}
+
+.running .road span {
+  animation: routeProgress 3.25s .25s ease-out forwards;
+}
+
+.truck {
+  position: absolute;
+  z-index: 1;
+  bottom: 18px;
+  left: 50%;
+  width: 120px;
+  height: 60px;
+  opacity: 0;
+}
+
+.truck svg {
+  display: block;
+  width: 120px;
+  height: 60px;
+  overflow: visible;
+}
+
+.running .truck {
+  animation: truckTravel 3.15s .45s cubic-bezier(.45, 0, .25, 1) forwards;
+}
+
+.wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.running .wheel {
+  animation: wheelSpin 350ms linear infinite;
+}
+
+.parcel {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.running .parcel {
+  animation: boxLoad 650ms .85s cubic-bezier(.2, 1.5, .4, 1) forwards;
+}
+
+.motionFace {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 10px;
+  left: 10px;
+  display: grid;
+  height: 55px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 14px;
+  background: linear-gradient(135deg, #30364e, #1d2235);
+  color: white;
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  box-shadow: 0 8px 14px rgb(43 48 68 / 20%);
+}
+
+.running .motionFace {
+  animation: faceFlip 650ms .18s cubic-bezier(.4, 0, .2, 1) forwards;
+}
+
+.motionLabel,
+.motionSuccess {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: opacity 180ms ease;
+}
+
+.motionSuccess {
+  opacity: 0;
+}
+
+.done .motionFace {
+  border-color: #168955;
+  background: linear-gradient(135deg, #19a267, #128350);
+  transform: rotateX(0);
+  animation: faceReturn 420ms cubic-bezier(.2, 1.2, .4, 1) both;
+}
+
+.done .motionLabel {
+  opacity: 0;
+}
+
+.done .motionSuccess {
+  opacity: 1;
+}
+
+.done .road span {
+  width: 100%;
+}
+
+.done .truck {
+  opacity: 1;
+  transform: translateX(-20px);
+}
+
+.done .parcel {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@keyframes dialogIn {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes routeProgress {
+  to { width: 100%; }
+}
+
+@keyframes truckTravel {
+  0% { opacity: 0; transform: translateX(-150px); }
+  12% { opacity: 1; transform: translateX(-130px); }
+  40% { opacity: 1; transform: translateX(-84px); }
+  68% { opacity: 1; transform: translateX(-42px); }
+  88% { opacity: 1; transform: translateX(-8px); }
+  100% { opacity: 1; transform: translateX(-20px); }
+}
+
+@keyframes wheelSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes boxLoad {
+  0% { opacity: 0; transform: translateY(12px) scale(.35) rotate(-12deg); }
+  65% { opacity: 1; transform: translateY(-3px) scale(1.15) rotate(5deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+}
+
+@keyframes faceFlip {
+  from { opacity: 1; transform: rotateX(0); }
+  to { opacity: 0; transform: rotateX(-88deg); }
+}
+
+@keyframes faceReturn {
+  from { opacity: 0; transform: rotateX(88deg); }
+  to { opacity: 1; transform: rotateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deliveryDialog { animation: none; }
+  .running .road span, .running .truck, .running .wheel, .running .parcel, .running .motionFace { animation-duration: 1ms; animation-delay: 0ms; }
+}

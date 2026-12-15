@@ -1,24 +1,26 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { FingerAccessIcon } from "@hugeicons/core-free-icons";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function Screen() {
   return (
-    <main className="flex min-h-screen w-full flex-col bg-white text-black lg:flex-row">
+    <main className="flex min-h-screen w-full flex-col bg-[#FFF8ED] text-[#2D160C] lg:flex-row">
       {/* Left Content Column (Full Mobile Stack on < lg) */}
       <section className="flex flex-1 flex-col justify-between gap-8 px-6 py-8 sm:px-14 sm:py-12 lg:gap-0 lg:px-16 lg:py-14">
         {/* Top Institution Name */}
         <div className="space-y-1">
           <p className="text-lg font-medium leading-snug tracking-tight sm:text-xl">
-            <span className="bg-[#F7DBA7] px-1 py-0.5">
+            <span className="bg-[#F5D28B] px-1 py-0.5">
               Sheikh Fareed Auliya
             </span>
           </p>
           <p className="text-lg font-medium leading-snug tracking-tight sm:text-xl">
-            <span className="bg-[#F7DBA7] px-1 py-0.5">
+            <span className="bg-[#F5D28B] px-1 py-0.5">
               Da&rsquo;wa College, Odamala
             </span>
           </p>
@@ -35,9 +37,12 @@ export function Screen() {
           </h1>
 
           <div className="mt-7 lg:mt-8">
-            <Button
-              type="button"
-              className="h-12 w-full justify-between rounded-xl bg-[#D14309] px-5 text-base font-medium text-white shadow-none hover:bg-[#B83906] lg:w-52"
+            <Link
+              href="/login"
+              className={cn(
+                buttonVariants(),
+                "h-12 w-full justify-between rounded-xl bg-[#D14309] px-5 text-base font-medium text-white shadow-none hover:bg-[#B83906] lg:w-52"
+              )}
             >
               <span>Login</span>
               <HugeiconsIcon
@@ -45,7 +50,7 @@ export function Screen() {
                 size={22}
                 strokeWidth={1.75}
               />
-            </Button>
+            </Link>
           </div>
         </div>
 
