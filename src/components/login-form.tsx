@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { LoginType, saveSession } from "@/lib/session";
 import { getStudents } from "@/lib/students";
 import { getChallengeTypes } from "@/lib/challenge-types";
+import { loginOwner } from "@/lib/owners";
 
 export function LoginForm() {
   const router = useRouter();
@@ -100,17 +101,23 @@ export function LoginForm() {
       return;
     }
 
-    if (trimmedUser !== "aslan" || password !== "340340") {
-      setError("Invalid username or password.");
+    if (loginType !== "personal") {
+      setError("Mahall login is coming soon.");
       return;
     }
-
-    saveSession({
-      username: trimmedUser,
-      loginType,
-      signedInAt: new Date().toISOString(),
-    });
-    router.push("/dashboard");
+    try {
+      const ownerSession = await loginOwner(trimmedUser, password);
+      saveSession({
+        username: ownerSession.username,
+        loginType: "personal",
+        accessToken: ownerSession.accessToken,
+        isAdmin: ownerSession.isAdmin,
+        signedInAt: new Date().toISOString(),
+      });
+      router.push("/dashboard");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Invalid username or password.");
+    }
   }
 
   return (

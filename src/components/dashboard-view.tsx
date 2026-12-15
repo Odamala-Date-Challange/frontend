@@ -49,6 +49,7 @@ import {
 } from "@/lib/challenge-types";
 import { cn } from "@/lib/utils";
 import { ChallengeBooking, getBookings } from "@/lib/bookings";
+import { addOwner, deleteOwner, getOwners, OwnerAccount } from "@/lib/owners";
 
 type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "challenge";
 
@@ -84,6 +85,11 @@ export function DashboardView() {
   const [todayDate, setTodayDate] = useState("");
   const [typeName, setTypeName] = useState("");
   const [typeSerialCode, setTypeSerialCode] = useState("");
+  const [owners, setOwners] = useState<OwnerAccount[]>([]);
+  const [ownerModalOpen, setOwnerModalOpen] = useState(false);
+  const [ownerUsername, setOwnerUsername] = useState("");
+  const [ownerPassword, setOwnerPassword] = useState("");
+  const [ownerSaving, setOwnerSaving] = useState(false);
   const [whatsappLinkedAt, setWhatsappLinkedAt] = useState<string | null>(null);
   const [qrSeed, setQrSeed] = useState("challange-wa-session-1");
 
@@ -121,6 +127,15 @@ export function DashboardView() {
     return () => { isActive = false; };
   }, [router]);
 
+  useEffect(() => {
+    if (activeTab !== "user-settings" || !session?.accessToken) return;
+    let isActive = true;
+    void getOwners(session.accessToken)
+      .then((accounts) => { if (isActive) setOwners(accounts); })
+      .catch((error: unknown) => { if (isActive) toast.error(error instanceof Error ? error.message : "Could not load owner accounts."); });
+    return () => { isActive = false; };
+  }, [activeTab, session?.accessToken]);
+
   async function handleCreateChallengeType(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!typeName.trim()) {
@@ -147,6 +162,35 @@ export function DashboardView() {
       setChallengeTypes(updated);
       toast.success("Challenge type deleted.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete challenge type."); }
+  }
+
+  async function handleCreateOwner(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session?.accessToken || !session.isAdmin) {
+      toast.error("Sign in with the administrator account to manage owners.");
+      return;
+    }
+    setOwnerSaving(true);
+    try {
+      const owner = await addOwner(ownerUsername.trim(), ownerPassword, session.accessToken);
+      setOwners((current) => [owner, ...current]);
+      setOwnerUsername("");
+      setOwnerPassword("");
+      setOwnerModalOpen(false);
+      toast.success("Owner account created.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create owner account.");
+    } finally { setOwnerSaving(false); }
+  }
+
+  async function handleDeleteOwner(owner: OwnerAccount) {
+    if (!session?.accessToken || !session.isAdmin) return;
+    if (!window.confirm(`Remove owner account “${owner.username}”?`)) return;
+    try {
+      await deleteOwner(owner.id, session.accessToken);
+      setOwners((current) => current.filter((item) => item.id !== owner.id));
+      toast.success("Owner account removed.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not remove owner account."); }
   }
 
   function handleConnectWhatsapp() {
@@ -1424,6 +1468,71 @@ export function DashboardView() {
                     </div>
                   </div>
                 </div>
+
+                <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xs">
+                  <div className="flex flex-col gap-3 border-b border-neutral-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                    <div>
+                      <h3 className="text-base font-bold text-black">Owner Accounts</h3>
+                      <p className="mt-1 text-xs text-neutral-500">Give trusted people their own username and password to access this portal.</p>
+                    </div>
+                    {session.isAdmin && (
+                      <Button type="button" onClick={() => {
+                        if (!session.accessToken) { toast.error("Sign out, then sign in again to enable owner management."); return; }
+                        setOwnerModalOpen(true);
+                      }} className="h-10 gap-2 rounded-xl bg-[#D14309] px-4 text-sm font-semibold text-white hover:bg-[#B83906]">
+                        <HugeiconsIcon icon={Add01Icon} size={17} strokeWidth={1.75} /> Add Owners
+                      </Button>
+                    )}
+                  </div>
+                  {!session.accessToken ? (
+                    <p className="p-5 text-sm text-amber-800">Sign out and sign in again to manage owner accounts securely.</p>
+                  ) : owners.length ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[420px] text-left text-sm">
+                        <thead><tr className="bg-[#FFF8EF] text-[11px] font-semibold uppercase tracking-wide text-[#9A7354]"><th className="px-5 py-3">ID</th><th className="px-5 py-3">Username</th><th className="px-5 py-3">Created</th>{session.isAdmin && <th className="px-5 py-3 text-right">Actions</th>}</tr></thead>
+                        <tbody className="divide-y divide-neutral-100">
+                          {owners.map((owner) => (
+                            <tr key={owner.id} className="hover:bg-[#FFFCF8]">
+                              <td className="px-5 py-3 text-neutral-500">{owner.id}</td>
+                              <td className="px-5 py-3 font-medium text-neutral-900">{owner.username}</td>
+                              <td className="px-5 py-3 text-xs text-neutral-500">{new Date(owner.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</td>
+                              {session.isAdmin && <td className="px-5 py-3 text-right"><button type="button" onClick={() => void handleDeleteOwner(owner)} aria-label={`Delete owner ${owner.username}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition hover:bg-red-50 hover:text-red-700"><HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.75} /></button></td>}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="p-6 text-center text-sm text-neutral-500">No additional owner accounts yet.</div>
+                  )}
+                </section>
+
+                {ownerModalOpen && (
+                  <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#2D160C]/45 p-4 backdrop-blur-sm" role="presentation">
+                    <section role="dialog" aria-modal="true" aria-labelledby="owner-dialog-title" className="w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white shadow-2xl">
+                      <div className="bg-gradient-to-br from-[#FFF0D9] via-[#FFE4C8] to-[#F9D3B4] p-6">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#D14309] shadow-sm"><HugeiconsIcon icon={UserGroupIcon} size={23} strokeWidth={1.7} /></div>
+                        <h3 id="owner-dialog-title" className="mt-4 text-xl font-bold text-[#351A0D]">Add an owner</h3>
+                        <p className="mt-1 text-sm text-[#805D43]">Create a secure sign-in for another portal manager.</p>
+                      </div>
+                      <form onSubmit={handleCreateOwner} className="space-y-4 p-6">
+                        <div className="space-y-1.5">
+                          <label htmlFor="owner-username" className="text-sm font-medium text-neutral-800">Username</label>
+                          <Input id="owner-username" required minLength={3} maxLength={40} autoComplete="off" value={ownerUsername} onChange={(event) => setOwnerUsername(event.target.value)} placeholder="e.g. manager01" className="h-11 rounded-xl border-neutral-200" />
+                          <p className="text-[11px] text-neutral-500">Use letters, numbers, dots, underscores, or hyphens.</p>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label htmlFor="owner-password" className="text-sm font-medium text-neutral-800">Password</label>
+                          <Input id="owner-password" required minLength={8} maxLength={128} type="password" autoComplete="new-password" value={ownerPassword} onChange={(event) => setOwnerPassword(event.target.value)} placeholder="At least 8 characters" className="h-11 rounded-xl border-neutral-200" />
+                        </div>
+                        <div className="flex gap-2 pt-1">
+                          <Button type="button" variant="outline" onClick={() => setOwnerModalOpen(false)} className="h-11 flex-1 rounded-xl">Cancel</Button>
+                          <Button type="submit" disabled={ownerSaving} className="h-11 flex-1 rounded-xl bg-[#D14309] text-white hover:bg-[#B83906]">{ownerSaving ? "Creating…" : "Create Owner"}</Button>
+                        </div>
+                      </form>
+                    </section>
+                  </div>
+                )}
               </div>
             )}
 

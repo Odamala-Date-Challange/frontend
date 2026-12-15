@@ -5,6 +5,8 @@ export interface UserSession {
   loginType: LoginType;
   studentId?: number;
   challengeTypeId?: number;
+  accessToken?: string;
+  isAdmin?: boolean;
   signedInAt: string;
 }
 
@@ -36,6 +38,8 @@ export function getSession(): UserSession | null {
         ...(Number.isInteger(parsed.challengeTypeId)
           ? { challengeTypeId: parsed.challengeTypeId }
           : {}),
+        ...(typeof parsed.accessToken === "string" ? { accessToken: parsed.accessToken } : {}),
+        ...(typeof parsed.isAdmin === "boolean" ? { isAdmin: parsed.isAdmin } : {}),
         signedInAt:
           typeof parsed.signedInAt === "string"
             ? parsed.signedInAt
