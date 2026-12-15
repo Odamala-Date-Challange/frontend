@@ -51,7 +51,7 @@ import { cn } from "@/lib/utils";
 import { ChallengeBooking, getBookings } from "@/lib/bookings";
 import { addOwner, deleteOwner, getOwners, OwnerAccount } from "@/lib/owners";
 
-type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "challenge";
+type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "challenge" | "class-base";
 
 const WHATSAPP_STORAGE_KEY = "challange_whatsapp_connection";
 
@@ -68,6 +68,8 @@ export function DashboardView() {
   const [checked, setChecked] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>("home");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [challengeMenuOpen, setChallengeMenuOpen] = useState(false);
+  const [selectedClass, setSelectedClass] = useState<number | null>(null);
   const [openRoleDropdown, setOpenRoleDropdown] = useState<{
     studentId: number;
     top: number;
@@ -316,6 +318,8 @@ export function DashboardView() {
   const chartPoints = todayHourlyPacks
     .map((count, index) => `${index * 20},${90 - (count / analyticsMax) * 80}`)
     .join(" ");
+  const classNumberForStudent = (student: StudentEntry) => Number(student.studentClass.match(/\d+/)?.[0] ?? 0);
+  const selectedClassStudents = selectedClass === null ? [] : students.filter((student) => classNumberForStudent(student) === selectedClass);
 
   if (!checked || !session) {
     return (
@@ -361,8 +365,10 @@ export function DashboardView() {
           <nav aria-label="Dashboard navigation" className="space-y-1.5 pt-2">
             {NAV_ITEMS.filter((item) => item.id !== "whatsapp" || session.isAdmin).map((item) => {
               const isUserGroup = item.id === "user";
+              const isChallengeGroup = item.id === "challenge";
               const isActive =
                 activeTab === item.id ||
+                (isChallengeGroup && activeTab === "class-base") ||
                 (isUserGroup &&
                   (activeTab === "user-roles" ||
                     activeTab === "user-settings"));
@@ -440,6 +446,33 @@ export function DashboardView() {
                             strokeWidth={1.75}
                           />
                           <span>Settings</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              if (isChallengeGroup) {
+                return (
+                  <div key={item.id} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => { setActiveTab("challenge"); setChallengeMenuOpen((open) => !open); }}
+                      aria-expanded={challengeMenuOpen}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors duration-150",
+                        isActive ? "bg-[#E6BE98] font-semibold text-black shadow-2xs" : "text-neutral-900 hover:bg-[#EED0B4] hover:text-black",
+                      )}
+                    >
+                      <span className="flex items-center gap-3"><HugeiconsIcon icon={item.icon} size={19} strokeWidth={1.75} /><span>{item.label}</span></span>
+                      <HugeiconsIcon icon={ArrowDown01Icon} size={16} strokeWidth={1.75} className={cn("transition-transform duration-200", challengeMenuOpen ? "rotate-180" : "rotate-0")} />
+                    </button>
+                    {challengeMenuOpen && (
+                      <div className="space-y-1 pl-5 animate-in fade-in-0 slide-in-from-top-1 duration-150">
+                        <button type="button" onClick={() => setActiveTab("class-base")} className={cn("flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors", activeTab === "class-base" ? "bg-[#E6BE98] font-semibold text-black shadow-2xs" : "text-neutral-800 hover:bg-[#EED0B4] hover:text-black")}>
+                          <HugeiconsIcon icon={UserGroupIcon} size={16} strokeWidth={1.75} />
+                          <span>Class Base</span>
                         </button>
                       </div>
                     )}
@@ -741,8 +774,66 @@ export function DashboardView() {
               </div>
             )}
 
+            {activeTab === "class-base" && (
+              <section className="space-y-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#B85A22]">Student directory</p>
+                    <h2 className="mt-1 text-2xl font-bold text-[#351A0D]">Class Base</h2>
+                    <p className="mt-1 text-sm text-[#8E6B50]">Choose a class to view its registered students.</p>
+                  </div>
+                  <Button type="button" variant="outline" onClick={() => setActiveTab("challenge")} className="h-9 w-fit rounded-xl border-[#E8CDB3] bg-white text-xs text-[#65452D] md:hidden">Back to Chalange</Button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  {Array.from({ length: 10 }, (_, index) => index + 1).map((classNumber) => {
+                    const count = students.filter((student) => classNumberForStudent(student) === classNumber).length;
+                    const selected = selectedClass === classNumber;
+                    return (
+                      <button key={classNumber} type="button" onClick={() => setSelectedClass(classNumber)} className={cn("group relative overflow-hidden rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md", selected ? "border-[#D14309] bg-gradient-to-br from-[#D14309] to-[#F07831] text-white shadow-md" : "border-[#F0D9C3] bg-white text-[#351A0D] hover:border-[#E7B98F]")}>
+                        <span className={cn("absolute -right-3 -top-5 text-6xl font-black opacity-[0.08]", selected ? "text-white" : "text-[#D14309]")}>{classNumber}</span>
+                        <span className="relative block text-sm font-semibold">Class {classNumber}</span>
+                        <span className={cn("relative mt-2 block text-xs", selected ? "text-white/80" : "text-[#8E6B50]")}>{count} {count === 1 ? "student" : "students"}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedClass !== null && (
+                  <div className="overflow-hidden rounded-2xl border border-[#F0D9C3] bg-white shadow-sm">
+                    <div className="flex items-center justify-between gap-3 border-b border-[#F2E7DB] bg-[#FFF8EF] px-4 py-4 sm:px-5">
+                      <div>
+                        <h3 className="font-semibold text-[#351A0D]">Class {selectedClass} students</h3>
+                        <p className="mt-0.5 text-xs text-[#8E6B50]">Student records and assigned challenge categories</p>
+                      </div>
+                      <span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#9A5730]">{selectedClassStudents.length} total</span>
+                    </div>
+                    {selectedClassStudents.length ? (
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[620px] text-left text-sm">
+                          <thead><tr className="text-[10px] font-semibold uppercase tracking-wide text-[#9A7354]"><th className="px-4 py-3 sm:px-5">Admission No.</th><th className="px-4 py-3">Student</th><th className="px-4 py-3">Mobile Number</th><th className="px-4 py-3">Challenge Categories</th></tr></thead>
+                          <tbody className="divide-y divide-[#F2E7DB]">
+                            {selectedClassStudents.map((student) => {
+                              const initials = student.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+                              return <tr key={student.id} className="transition-colors hover:bg-[#FFFCF8]"><td className="px-4 py-3 font-medium text-[#8A421B] sm:px-5">{student.admissionNo}</td><td className="px-4 py-3"><span className="flex items-center gap-2.5"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FCEAD7] text-[10px] font-bold text-[#A64B1F]">{initials || "S"}</span><span className="font-medium text-[#351A0D]">{student.name}</span></span></td><td className="px-4 py-3 text-[#65452D]">{student.phoneNumber || "—"}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-1.5">{(student.roles ?? []).length ? student.roles?.map((role) => <span key={role} className="rounded-full bg-[#FFF0D9] px-2.5 py-1 text-[10px] font-medium text-[#8A4E24]">{role}</span>) : <span className="text-xs text-neutral-400">No category</span>}</div></td></tr>;
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="p-10 text-center"><p className="text-sm font-medium text-[#65452D]">No students in Class {selectedClass}</p><p className="mt-1 text-xs text-[#8E6B50]">New registrations for this class will appear here.</p></div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
             {activeTab === "challenge" && (
               <section className="min-h-[calc(100vh-10rem)] rounded-[28px] bg-[#FFF1DF] p-4 sm:p-6 lg:p-8">
+                <div className="mb-4 flex gap-2 md:hidden">
+                  <button type="button" onClick={() => setActiveTab("challenge")} className="rounded-full bg-[#E88432] px-4 py-2 text-xs font-semibold text-white">Challenge Overview</button>
+                  <button type="button" onClick={() => setActiveTab("class-base")} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#65452D]">Class Base</button>
+                </div>
                 <div className="grid min-h-[calc(100vh-13rem)] gap-5 lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-6">
                   <aside className="space-y-4">
                     <div className="px-1">
@@ -1780,11 +1871,12 @@ export function DashboardView() {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed right-3 bottom-3 left-3 z-30 grid grid-cols-5 gap-1 rounded-2xl bg-[#F7DCC2] p-1.5 shadow-md md:hidden"
+        className={cn("fixed right-3 bottom-3 left-3 z-30 grid gap-1 rounded-2xl bg-[#F7DCC2] p-1.5 shadow-md md:hidden", session.isAdmin ? "grid-cols-5" : "grid-cols-4")}
       >
         {NAV_ITEMS.filter((item) => item.id !== "whatsapp" || session.isAdmin).map((item) => {
           const isActive =
             activeTab === item.id ||
+            (item.id === "challenge" && activeTab === "class-base") ||
             (item.id === "user" &&
               (activeTab === "user-roles" || activeTab === "user-settings"));
           return (
@@ -1793,6 +1885,7 @@ export function DashboardView() {
               type="button"
               onClick={() => {
                 setActiveTab(item.id);
+                if (item.id === "challenge") setChallengeMenuOpen(true);
                 setSignOutOpen(false);
               }}
               className={cn(
