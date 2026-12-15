@@ -67,10 +67,11 @@ export function StudentDashboardView() {
   const [deliveryModalId, setDeliveryModalId] = useState<number | null>(null);
   const [deliveryModalState, setDeliveryModalState] = useState<"running" | "done">("running");
   const [paymentStatus, setPaymentStatus] = useState<"" | "paid" | "partially_paid" | "pay_later">("");
-  const [activeNav, setActiveNav] = useState<"home" | "booking" | "order" | "payment">("home");
+  const [activeNav, setActiveNav] = useState<"home" | "booking" | "order" | "payment" | "cashback">("home");
   const [bookingMenuOpen, setBookingMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [checked, setChecked] = useState(false);
+  const hasCashbackMenu = activeChallengeType?.name.trim().toLowerCase().startsWith("mahall") ?? false;
 
   useEffect(() => {
     let isActive = true;
@@ -113,7 +114,7 @@ export function StudentDashboardView() {
     router.replace("/login");
   }
 
-  function navigateTo(section: "home" | "booking" | "order" | "payment") {
+  function navigateTo(section: "home" | "booking" | "order" | "payment" | "cashback") {
     setMoreMenuOpen(false);
     setActiveNav(section);
     if (section !== "home") setBookingMenuOpen(true);
@@ -363,6 +364,11 @@ export function StudentDashboardView() {
                 <button type="button" onClick={() => navigateTo("payment")} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs ${activeNav === "payment" ? "bg-[#E6BE98] font-semibold text-black" : "text-neutral-800 hover:bg-[#EED0B4]"}`}>
                   <HugeiconsIcon icon={QrCodeIcon} size={15} strokeWidth={1.75} /> Payment
                 </button>
+                {hasCashbackMenu && (
+                  <button type="button" onClick={() => navigateTo("cashback")} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs ${activeNav === "cashback" ? "bg-[#E6BE98] font-semibold text-black" : "text-neutral-800 hover:bg-[#EED0B4]"}`}>
+                    <CircleDollarSign size={15} /> Cashback
+                  </button>
+                )}
               </div>
             )}
           </nav>
@@ -714,6 +720,21 @@ export function StudentDashboardView() {
                 )}
               </div>
             </section>
+          ) : activeNav === "cashback" && hasCashbackMenu ? (
+            <section className="space-y-5">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B94B19]">My Booking</p>
+                <h1 className="mt-1 text-2xl font-bold text-[#2D160C]">Cashback</h1>
+                <p className="mt-1 text-sm text-neutral-600">Cashback information for your Mahall challenge.</p>
+              </div>
+              <Card className="overflow-hidden rounded-2xl border-[#E8CFAD] bg-white shadow-sm">
+                <CardContent className="flex min-h-64 flex-col items-center justify-center bg-gradient-to-br from-[#FFF4E4] via-white to-[#FDE8D8] p-8 text-center">
+                  <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#D14309] shadow-sm"><CircleDollarSign size={26} /></span>
+                  <h2 className="text-lg font-semibold text-[#351A0D]">Cashback</h2>
+                  <p className="mt-2 max-w-sm text-sm text-[#8E6B50]">Your cashback details will appear here.</p>
+                </CardContent>
+              </Card>
+            </section>
           ) : (
             <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-200 bg-[#FCFAF7] p-8 text-center">
               <HugeiconsIcon
@@ -784,6 +805,11 @@ export function StudentDashboardView() {
             <button type="button" role="menuitem" onClick={() => navigateTo("payment")} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]">
               <HugeiconsIcon icon={QrCodeIcon} size={17} strokeWidth={1.75} /> Payment
             </button>
+            {hasCashbackMenu && (
+              <button type="button" role="menuitem" onClick={() => navigateTo("cashback")} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]">
+                <CircleDollarSign size={17} /> Cashback
+              </button>
+            )}
             <div className="my-1 border-t border-neutral-100" />
             <button type="button" role="menuitem" onClick={handleSignOut} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[#A92A1D] hover:bg-red-50">
               <HugeiconsIcon icon={Logout01Icon} size={17} strokeWidth={1.75} /> Sign Out
