@@ -720,18 +720,26 @@ export function DashboardView() {
                       {challengeStudents.map((student) => {
                         const count = categoryBookings.filter((booking) => booking.studentId === student.id).length;
                         const active = selectedChallengeStudentId === student.id;
+                        const serialCodes = selectedChallengeType
+                          ? [selectedChallengeType.serialCode]
+                          : challengeTypes.filter((type) => (student.roles ?? []).includes(type.name)).map((type) => type.serialCode);
+                        const initials = student.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
                         return (
                           <button
                             key={student.id}
                             type="button"
                             onClick={() => setSelectedChallengeStudentId(student.id)}
                             className={cn(
-                              "mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
+                              "mb-1 flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors",
                               active ? "bg-white font-semibold text-[#351A0D] shadow-sm" : "text-[#65452D] hover:bg-white/70",
                             )}
                           >
-                            <span className="truncate">{student.name}</span>
-                            <span className="ml-2 rounded-full bg-[#F8E5D2] px-2 py-0.5 text-[10px]">{count}</span>
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F3D2B3] text-[10px] font-semibold text-[#8A421B]">{initials || "U"}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-medium">{student.name}</span>
+                              <span className="mt-0.5 block truncate text-[10px] font-normal text-[#8E6B50]">Admission {student.admissionNo} · {serialCodes.length ? serialCodes.join(", ") : "No serial code"}</span>
+                            </span>
+                            <span className="shrink-0 rounded-full bg-[#F8E5D2] px-2 py-0.5 text-[10px] font-normal">{count}</span>
                           </button>
                         );
                       })}
