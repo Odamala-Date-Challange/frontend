@@ -48,15 +48,9 @@ import {
   removeChallengeType,
 } from "@/lib/challenge-types";
 import { cn } from "@/lib/utils";
+import { ChallengeBooking, getBookings } from "@/lib/bookings";
 
-type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "backend";
-
-interface BackendHealthInfo {
-  apiStatus: string;
-}
-
-const configuredBackendUrl = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
-const BACKEND_API_URL = (configuredBackendUrl || (process.env.NODE_ENV === "development" ? "http://localhost:4000" : "")).replace(/\/$/, "");
+type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "challenge";
 
 const WHATSAPP_STORAGE_KEY = "challange_whatsapp_connection";
 
@@ -64,7 +58,7 @@ const NAV_ITEMS = [
   { id: "home" as const, label: "Home", icon: Home01Icon },
   { id: "user" as const, label: "User", icon: UserIcon },
   { id: "whatsapp" as const, label: "WhatsApp", icon: WhatsappIcon },
-  { id: "backend" as const, label: "Chalange", icon: Analytics01Icon },
+  { id: "challenge" as const, label: "Chalange", icon: Analytics01Icon },
 ];
 
 export function DashboardView() {
@@ -83,13 +77,14 @@ export function DashboardView() {
   const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
   const [bulkRole, setBulkRole] = useState("");
   const [challengeTypes, setChallengeTypes] = useState<ChallengeType[]>([]);
+  const [challengeBookings, setChallengeBookings] = useState<ChallengeBooking[]>([]);
+  const [selectedChallengeTypeId, setSelectedChallengeTypeId] = useState<number | null>(null);
+  const [challengeFilter, setChallengeFilter] = useState<"all" | "payment" | "delivery">("all");
+  const [challengeSearch, setChallengeSearch] = useState("");
   const [typeName, setTypeName] = useState("");
   const [typeSerialCode, setTypeSerialCode] = useState("");
   const [whatsappLinkedAt, setWhatsappLinkedAt] = useState<string | null>(null);
   const [qrSeed, setQrSeed] = useState("challange-wa-session-1");
-  const [backendHealth, setBackendHealth] = useState<BackendHealthInfo | null>(null);
-  const [backendCheckError, setBackendCheckError] = useState("");
-  const [backendChecking, setBackendChecking] = useState(false);
 
   useEffect(() => {
     let isActive = true;
@@ -109,7 +104,11 @@ export function DashboardView() {
         const savedWa = typeof window !== "undefined" ? window.localStorage.getItem(WHATSAPP_STORAGE_KEY) : null;
         setStudents(initialStudents);
         setChallengeTypes(initialTypes);
+        setSelectedChallengeTypeId(initialTypes[0]?.id ?? null);
         setWhatsappLinkedAt(savedWa);
+        const bookingsByStudent = await Promise.allSettled(initialStudents.map((student) => getBookings(student.id)));
+        if (!isActive) return;
+        setChallengeBookings(bookingsByStudent.flatMap((result) => result.status === "fulfilled" ? result.value : []));
       } catch (error) {
         if (isActive) toast.error(error instanceof Error ? error.message : "Could not load database records.");
       }
@@ -119,32 +118,6 @@ export function DashboardView() {
     })();
     return () => { isActive = false; };
   }, [router]);
-
-  useEffect(() => {
-    if (activeTab !== "backend") return;
-    let isActive = true;
-    setBackendChecking(true);
-    setBackendCheckError("");
-    setBackendHealth(null);
-    if (!BACKEND_API_URL) {
-      setBackendCheckError("NEXT_PUBLIC_API_URL is not configured.");
-      setBackendChecking(false);
-      return;
-    }
-    void fetch(`${BACKEND_API_URL}/health`, { cache: "no-store" })
-      .then(async (response) => {
-        const result = await response.json() as BackendHealthInfo;
-        if (!response.ok) throw new Error(`Backend returned HTTP ${response.status}.`);
-        if (isActive) setBackendHealth(result);
-      })
-      .catch((error: unknown) => {
-        if (isActive) setBackendCheckError(error instanceof Error ? error.message : "Could not reach the backend.");
-      })
-      .finally(() => {
-        if (isActive) setBackendChecking(false);
-      });
-    return () => { isActive = false; };
-  }, [activeTab]);
 
   async function handleCreateChallengeType(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -159,6 +132,7 @@ export function DashboardView() {
     try {
       const created = await addChallengeType({ name: typeName.trim(), serialCode: typeSerialCode.trim() });
       setChallengeTypes((prev) => [created, ...prev]);
+      setSelectedChallengeTypeId((current) => current ?? created.id);
       setTypeName("");
       setTypeSerialCode("");
       toast.success("Challenge type created!");
@@ -261,6 +235,24 @@ export function DashboardView() {
       toast.error("Unable to copy form link.");
     }
   }
+
+  const selectedChallengeType = challengeTypes.find((type) => type.id === selectedChallengeTypeId) ?? null;
+  const selectedChallengeBookings = challengeBookings.filter((booking) => booking.challengeTypeId === selectedChallengeTypeId);
+  const visibleChallengeBookings = selectedChallengeBookings.filter((booking) => {
+    const student = students.find((entry) => entry.id === booking.studentId);
+    const searchText = `${booking.name ?? ""} ${booking.phoneNo ?? ""} ${booking.address ?? ""} ${student?.admissionNo ?? ""}`.toLowerCase();
+    if (challengeSearch.trim() && !searchText.includes(challengeSearch.trim().toLowerCase())) return false;
+    if (challengeFilter === "payment" && booking.paymentStatus === "paid") return false;
+    if (challengeFilter === "delivery" && booking.deliveryStatus === "delivered") return false;
+    return true;
+  });
+  const selectedPackCount = selectedChallengeBookings.reduce((sum, booking) => sum + booking.packCount, 0);
+  const selectedDeliveredCount = selectedChallengeBookings.filter((booking) => booking.deliveryStatus === "delivered").length;
+  const selectedCollectedAmount = selectedChallengeBookings.reduce((sum, booking) => {
+    if (booking.paymentStatus === "paid") return sum + booking.packCount * 500;
+    if (booking.paymentStatus === "partially_paid") return sum + (booking.paymentAmount ?? 0);
+    return sum;
+  }, 0);
 
   if (!checked || !session) {
     return (
@@ -682,11 +674,138 @@ export function DashboardView() {
               </div>
             )}
 
-            {activeTab === "backend" && (
-              <section className="flex min-h-[360px] items-center justify-center">
-                <p role="status" className={`text-2xl font-bold ${backendCheckError ? "text-red-700" : "text-emerald-700"}`}>
-                  {backendChecking ? "Checking API..." : backendCheckError ? "API Disconnected" : backendHealth?.apiStatus === "online" ? "API Connected" : "API Disconnected"}
-                </p>
+            {activeTab === "challenge" && (
+              <section className="min-h-[calc(100vh-10rem)] rounded-[28px] bg-[#FFF1DF] p-4 sm:p-6 lg:p-8">
+                <div className="grid min-h-[calc(100vh-13rem)] gap-5 lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-6">
+                  <aside className="space-y-4">
+                    <div className="px-1">
+                      <h2 className="text-lg font-semibold text-[#351A0D]">Chalange</h2>
+                      <p className="mt-1 text-xs text-[#8E6B50]">Choose a challenge to review</p>
+                    </div>
+                    <Input
+                      value={challengeSearch}
+                      onChange={(event) => setChallengeSearch(event.target.value)}
+                      placeholder="Search user data"
+                      aria-label="Search challenge bookings"
+                      className="h-10 rounded-xl border-white bg-white text-sm"
+                    />
+                    <div className="flex flex-wrap gap-1.5 px-0.5" aria-label="Booking filters">
+                      {(["all", "payment", "delivery"] as const).map((filter) => (
+                        <button
+                          key={filter}
+                          type="button"
+                          onClick={() => setChallengeFilter(filter)}
+                          className={cn(
+                            "rounded-full px-3 py-1 text-[11px] font-medium transition-colors",
+                            challengeFilter === filter ? "bg-[#E88432] text-white" : "bg-white/80 text-[#65452D] hover:bg-white",
+                          )}
+                        >
+                          {filter === "all" ? "All" : filter === "payment" ? "Payment due" : "To deliver"}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="border-t border-[#D9C3AC] pt-2">
+                      {challengeTypes.map((type) => {
+                        const count = challengeBookings.filter((booking) => booking.challengeTypeId === type.id).length;
+                        const active = type.id === selectedChallengeTypeId;
+                        return (
+                          <button
+                            key={type.id}
+                            type="button"
+                            onClick={() => setSelectedChallengeTypeId(type.id)}
+                            className={cn(
+                              "mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
+                              active ? "bg-white font-semibold text-[#351A0D] shadow-sm" : "text-[#65452D] hover:bg-white/70",
+                            )}
+                          >
+                            <span className="truncate">{type.name}</span>
+                            <span className="ml-2 rounded-full bg-[#F8E5D2] px-2 py-0.5 text-[10px]">{count}</span>
+                          </button>
+                        );
+                      })}
+                      {challengeTypes.length === 0 && <p className="px-2 py-3 text-xs text-[#8E6B50]">Create a challenge type under User → Settings.</p>}
+                    </div>
+                  </aside>
+
+                  <div className="min-h-[520px] rounded-[24px] border-4 border-white/90 bg-[#FFF3E4] p-4 sm:p-6 lg:p-7">
+                    {selectedChallengeType ? (
+                      <>
+                        <div className="flex flex-col justify-between gap-3 border-b border-[#E9D6C1] pb-5 sm:flex-row sm:items-center">
+                          <div>
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#B85A22]">{selectedChallengeType.serialCode}</p>
+                            <h3 className="mt-1 text-xl font-semibold text-[#351A0D]">{selectedChallengeType.name}</h3>
+                            <p className="mt-1 text-xs text-[#8E6B50]">User data with payment and delivery status</p>
+                          </div>
+                          <span className="w-fit rounded-full bg-white px-3 py-1.5 text-xs text-[#65452D]">{selectedChallengeBookings.length} bookings</span>
+                        </div>
+
+                        <div className="my-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+                          {[
+                            { label: "Booked packs", value: selectedPackCount, detail: "in this challenge", color: "bg-[#FCE8D5]" },
+                            { label: "Collected fund", value: `₹${selectedCollectedAmount.toLocaleString("en-IN")}`, detail: "paid amount", color: "bg-[#FBE7B7]" },
+                            { label: "Payment due", value: selectedChallengeBookings.filter((booking) => booking.paymentStatus !== "paid").length, detail: "orders to follow up", color: "bg-[#FADAD2]" },
+                            { label: "Delivered", value: selectedDeliveredCount, detail: "confirmed orders", color: "bg-[#DDEFD8]" },
+                          ].map((stat) => (
+                            <div key={stat.label} className={cn("rounded-2xl p-4", stat.color)}>
+                              <p className="text-[11px] text-[#76533A]">{stat.label}</p>
+                              <p className="mt-1 text-2xl font-semibold text-[#351A0D]">{stat.value}</p>
+                              <p className="text-[10px] text-[#8E6B50]">{stat.detail}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="overflow-hidden rounded-2xl border border-white bg-white/75">
+                          <div className="flex items-center justify-between border-b border-[#E9D6C1] px-4 py-3">
+                            <h4 className="text-sm font-semibold text-[#351A0D]">User data</h4>
+                            <span className="text-[11px] text-[#8E6B50]">{visibleChallengeBookings.length} shown</span>
+                          </div>
+                          {visibleChallengeBookings.length ? (
+                            <div className="divide-y divide-[#E9D6C1]">
+                              {visibleChallengeBookings.map((booking) => {
+                                const student = students.find((entry) => entry.id === booking.studentId);
+                                const paid = booking.paymentStatus === "paid";
+                                const partial = booking.paymentStatus === "partially_paid";
+                                const delivered = booking.deliveryStatus === "delivered";
+                                return (
+                                  <article key={booking.id} className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto_auto] sm:items-center">
+                                    <div className="min-w-0">
+                                      <p className="truncate text-sm font-semibold text-[#351A0D]">{booking.name || student?.name || "Participant"}</p>
+                                      <p className="mt-1 truncate text-xs text-[#8E6B50]">{student?.admissionNo ? `Admission ${student.admissionNo} · ` : ""}{booking.address || "No address added"}</p>
+                                    </div>
+                                    <div className="text-xs text-[#65452D]">
+                                      <p>{booking.phoneNo || "No phone number"}</p>
+                                      <p className="mt-1">{booking.packCount} {booking.packCount === 1 ? "pack" : "packs"}</p>
+                                    </div>
+                                    <span className={cn("w-fit rounded-full px-2.5 py-1 text-[10px] font-medium", paid ? "bg-emerald-100 text-emerald-800" : partial ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800")}>
+                                      {paid ? "Paid" : partial ? `Partial · ₹${booking.paymentAmount ?? 0}` : "Pay later"}
+                                    </span>
+                                    <span className={cn("w-fit rounded-full px-2.5 py-1 text-[10px] font-medium", delivered ? "bg-emerald-100 text-emerald-800" : "bg-orange-100 text-orange-800")}>
+                                      {delivered ? "Delivered" : "Pending delivery"}
+                                    </span>
+                                  </article>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="flex min-h-48 items-center justify-center px-4 text-center">
+                              <div>
+                                <p className="text-sm font-medium text-[#65452D]">No booking data here yet</p>
+                                <p className="mt-1 text-xs text-[#8E6B50]">Bookings for {selectedChallengeType.name} will appear in this panel.</p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex h-full min-h-72 items-center justify-center text-center">
+                        <div>
+                          <h3 className="text-lg font-semibold text-[#351A0D]">Select a challenge</h3>
+                          <p className="mt-1 text-sm text-[#8E6B50]">Challenge data and payment progress will appear here.</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </section>
             )}
 {activeTab === "user" && (
