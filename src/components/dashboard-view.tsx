@@ -791,33 +791,57 @@ export function DashboardView() {
                             <span className="text-[11px] text-[#8E6B50]">{visibleChallengeBookings.length} shown</span>
                           </div>
                           {visibleChallengeBookings.length ? (
-                            <div className="w-full divide-y divide-[#E9D6C1]">
-                              <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto_auto] gap-3 bg-[#FFF8EF] px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-[#9A7354] sm:grid">
-                                <span>Order and participant</span><span>Contact</span><span>Quantity</span><span>Payment</span><span>Delivery</span>
-                              </div>
-                              {visibleChallengeBookings.map((booking) => {
+                            <div className="space-y-3 bg-[#FFF9F3] p-3 sm:p-4">
+                              {visibleChallengeBookings.map((booking, orderIndex) => {
                                 const student = students.find((entry) => entry.id === booking.studentId);
                                 const paid = booking.paymentStatus === "paid";
                                 const partial = booking.paymentStatus === "partially_paid";
                                 const delivered = booking.deliveryStatus === "delivered";
                                 const orderDate = new Date(booking.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+                                const initials = (booking.name || student?.name || "P").trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+                                const accent = orderIndex % 3 === 0 ? "from-[#E95620] to-[#F3A542]" : orderIndex % 3 === 1 ? "from-[#B66A30] to-[#E9BD66]" : "from-[#C94B3C] to-[#E98D69]";
                                 return (
-                                  <article key={booking.id} className="grid w-full gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto_auto] sm:items-center">
-                                    <div className="min-w-0">
-                                      <p className="truncate text-sm font-semibold text-[#351A0D]">Order #{booking.id} · {booking.name || student?.name || "Participant"}</p>
-                                      <p className="mt-1 truncate text-xs text-[#8E6B50]">{orderDate}{student?.admissionNo ? ` · Admission ${student.admissionNo}` : ""} · {booking.address || "No address added"}</p>
+                                  <article key={booking.id} className="group relative w-full overflow-hidden rounded-[20px] border border-[#F0D9C3] bg-white shadow-[0_3px_14px_rgba(110,63,30,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_10px_26px_rgba(110,63,30,0.12)]">
+                                    <div className={cn("absolute inset-x-0 top-0 h-1 bg-gradient-to-r", accent)} />
+                                    <div className="p-4 sm:p-5">
+                                      <div className="flex flex-wrap items-center justify-between gap-3">
+                                        <div className="flex items-center gap-3">
+                                          <span className={cn("flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-sm", accent)}>
+                                            <HugeiconsIcon icon={PackageIcon} size={19} strokeWidth={1.8} />
+                                          </span>
+                                          <div>
+                                            <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#B8754C]">Challenge order</p>
+                                            <p className="mt-0.5 text-sm font-bold text-[#351A0D]">#{booking.id} <span className="font-normal text-[#9B7A61]">· {orderDate}</span></p>
+                                          </div>
+                                        </div>
+                                        <span className={cn("rounded-full px-3 py-1 text-[10px] font-semibold", delivered ? "bg-emerald-100 text-emerald-800" : "bg-orange-100 text-orange-800")}>
+                                          {delivered ? "Delivered" : "Awaiting delivery"}
+                                        </span>
+                                      </div>
+                                      <div className="mt-4 grid gap-4 border-t border-dashed border-[#EEDBC8] pt-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] sm:items-center">
+                                    <div className="flex min-w-0 items-center gap-3">
+                                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FCEAD7] text-xs font-bold text-[#A64B1F] ring-4 ring-[#FFF7EF]">{initials || "P"}</span>
+                                      <div className="min-w-0">
+                                        <p className="truncate text-sm font-semibold text-[#351A0D]">{booking.name || student?.name || "Participant"}</p>
+                                        <p className="mt-1 truncate text-xs text-[#8E6B50]">{student?.admissionNo ? `Admission ${student.admissionNo}` : "Participant"} · {booking.address || "Address not provided"}</p>
+                                      </div>
                                     </div>
-                                    <div className="text-xs text-[#65452D]">
-                                      <p>Phone: {booking.phoneNo || "—"}</p>
-                                      <p className="mt-1">WhatsApp: {booking.whatsappNo || "—"}</p>
+                                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                                      <div className="rounded-xl bg-[#FFF7EF] px-3 py-2"><p className="text-[9px] font-semibold uppercase tracking-wide text-[#AA7656]">Phone</p><p className="mt-1 truncate font-medium text-[#4C3020]">{booking.phoneNo || "—"}</p></div>
+                                      <div className="rounded-xl bg-[#F0F7EE] px-3 py-2"><p className="text-[9px] font-semibold uppercase tracking-wide text-[#63815E]">WhatsApp</p><p className="mt-1 truncate font-medium text-[#3C5C38]">{booking.whatsappNo || "—"}</p></div>
                                     </div>
-                                    <p className="text-xs font-medium text-[#65452D]">{booking.packCount} {booking.packCount === 1 ? "pack" : "packs"}</p>
-                                    <span className={cn("w-fit rounded-full px-2.5 py-1 text-[10px] font-medium", paid ? "bg-emerald-100 text-emerald-800" : partial ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800")}>
-                                      {paid ? "Paid" : partial ? `Partial · ₹${booking.paymentAmount ?? 0}` : "Pay later"}
-                                    </span>
-                                    <span className={cn("w-fit rounded-full px-2.5 py-1 text-[10px] font-medium", delivered ? "bg-emerald-100 text-emerald-800" : "bg-orange-100 text-orange-800")}>
-                                      {delivered ? "Delivered" : "Pending delivery"}
-                                    </span>
+                                    <div className="flex items-center gap-3 rounded-2xl bg-[#FFF0D9] px-4 py-2.5 sm:min-w-[116px] sm:justify-center">
+                                      <HugeiconsIcon icon={PackageIcon} size={18} strokeWidth={1.8} />
+                                      <div><p className="text-lg font-bold leading-none text-[#603317]">{booking.packCount}</p><p className="mt-1 text-[9px] uppercase tracking-wide text-[#98714F]">{booking.packCount === 1 ? "pack" : "packs"}</p></div>
+                                    </div>
+                                      </div>
+                                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F2E7DB] pt-3">
+                                        <span className="text-[10px] text-[#9A785F]">{selectedChallengeType?.name ?? "Challenge"} · {booking.packCount} {booking.packCount === 1 ? "pack" : "packs"}</span>
+                                        <span className={cn("rounded-full px-3 py-1.5 text-[10px] font-semibold", paid ? "bg-emerald-100 text-emerald-800" : partial ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800")}>
+                                          {paid ? "Payment complete" : partial ? `Partially paid · ₹${booking.paymentAmount ?? 0}` : "Payment due"}
+                                        </span>
+                                      </div>
+                                    </div>
                                   </article>
                                 );
                               })}
