@@ -809,7 +809,51 @@ export function DashboardView() {
                       <span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#9A5730]">{selectedClassStudents.length} total</span>
                     </div>
                     {selectedClassStudents.length ? (
-                      <div className="overflow-x-auto">
+                      <>
+                      <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+                        {selectedClassStudents.map((student, index) => {
+                          const initials = student.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+                          const orders = challengeBookings.filter((booking) => booking.studentId === student.id);
+                          const packs = orders.reduce((sum, booking) => sum + booking.packCount, 0);
+                          const collected = orders.reduce((sum, booking) => sum + (booking.paymentStatus === "paid" ? booking.packCount * 500 : booking.paymentStatus === "partially_paid" ? booking.paymentAmount ?? 0 : 0), 0);
+                          const paidOrders = orders.filter((booking) => booking.paymentStatus === "paid").length;
+                          const partialOrders = orders.filter((booking) => booking.paymentStatus === "partially_paid").length;
+                          const dueOrders = orders.filter((booking) => booking.paymentStatus !== "paid" && booking.paymentStatus !== "partially_paid").length;
+                          const deliveredOrders = orders.filter((booking) => booking.deliveryStatus === "delivered").length;
+                          const pendingOrders = orders.length - deliveredOrders;
+                          const cardAccent = ["from-[#D14309] to-[#F3A542]", "from-[#B66A30] to-[#E9BD66]", "from-[#C94B3C] to-[#E98D69]"][index % 3];
+                          return (
+                            <article key={student.id} className="group relative overflow-hidden rounded-[22px] border border-[#F0D9C3] bg-white shadow-[0_4px_16px_rgba(110,63,30,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(110,63,30,0.12)]">
+                              <div className={cn("h-1.5 bg-gradient-to-r", cardAccent)} />
+                              <div className="p-4">
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex min-w-0 items-center gap-3">
+                                    <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-sm font-bold text-white shadow-sm", cardAccent)}>{initials || "S"}</span>
+                                    <div className="min-w-0">
+                                      <h4 className="truncate text-sm font-bold text-[#351A0D]">{student.name}</h4>
+                                      <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-[#A36D49]">Admission {student.admissionNo}</p>
+                                      <p className="mt-1 truncate text-xs text-[#76533A]">{student.phoneNumber || "No mobile number"}</p>
+                                    </div>
+                                  </div>
+                                  <span className="rounded-full bg-[#FFF0D9] px-2.5 py-1 text-[10px] font-semibold text-[#8A4E24]">Class {selectedClass}</span>
+                                </div>
+
+                                <div className="mt-4 flex min-h-7 flex-wrap gap-1.5">
+                                  {(student.roles ?? []).length ? student.roles?.map((role) => <span key={role} className="rounded-full border border-[#F3DFC9] bg-[#FFF9F1] px-2.5 py-1 text-[10px] font-medium text-[#8A4E24]">{role}</span>) : <span className="text-[10px] text-neutral-400">No challenge category assigned</span>}
+                                </div>
+
+                                <div className="mt-4 grid grid-cols-2 gap-2">
+                                  <div className="rounded-2xl bg-[#FCEAD7] p-3"><p className="text-[9px] font-semibold uppercase tracking-wide text-[#9A5730]">Orders</p><p className="mt-1 text-xl font-bold text-[#351A0D]">{orders.length}</p><p className="text-[9px] text-[#8E6B50]">bookings</p></div>
+                                  <div className="rounded-2xl bg-[#FBE7B7] p-3"><p className="text-[9px] font-semibold uppercase tracking-wide text-[#8A5A00]">Packs</p><p className="mt-1 text-xl font-bold text-[#351A0D]">{packs}</p><p className="text-[9px] text-[#8E6B50]">ordered total</p></div>
+                                  <div className="rounded-2xl bg-[#F0F7EE] p-3"><p className="text-[9px] font-semibold uppercase tracking-wide text-[#63815E]">Collected</p><p className="mt-1 text-lg font-bold text-[#31532D]">₹{collected.toLocaleString("en-IN")}</p><div className="mt-1 flex flex-wrap gap-x-2 text-[9px]"><span className="text-emerald-800">Paid {paidOrders}</span><span className="text-amber-800">Part {partialOrders}</span><span className="text-rose-800">Due {dueOrders}</span></div></div>
+                                  <div className="rounded-2xl bg-[#FADAD1] p-3"><p className="text-[9px] font-semibold uppercase tracking-wide text-[#A64B37]">Delivery</p><p className="mt-1 text-lg font-bold text-[#5A2419]">{deliveredOrders}<span className="ml-1 text-xs font-medium text-[#8E6B50]">/ {orders.length}</span></p><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/80"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${orders.length ? (deliveredOrders / orders.length) * 100 : 0}%` }} /></div><p className="mt-1 text-[9px] text-[#8E6B50]">{pendingOrders} pending</p></div>
+                                </div>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                      <div className="hidden">
                         <table className="w-full min-w-[1040px] text-left text-sm">
                           <thead><tr className="text-[10px] font-semibold uppercase tracking-wide text-[#9A7354]"><th className="px-4 py-3 sm:px-5">Admission No.</th><th className="px-4 py-3">Student</th><th className="px-4 py-3">Mobile Number</th><th className="px-4 py-3">Challenge Categories</th><th className="px-4 py-3">Orders</th><th className="px-4 py-3">Packs</th><th className="px-4 py-3">Payment</th><th className="px-4 py-3">Delivery</th></tr></thead>
                           <tbody className="divide-y divide-[#F2E7DB]">
@@ -828,6 +872,7 @@ export function DashboardView() {
                           </tbody>
                         </table>
                       </div>
+                      </>
                     ) : (
                       <div className="p-10 text-center"><p className="text-sm font-medium text-[#65452D]">No students in Class {selectedClass}</p><p className="mt-1 text-xs text-[#8E6B50]">New registrations for this class will appear here.</p></div>
                     )}
