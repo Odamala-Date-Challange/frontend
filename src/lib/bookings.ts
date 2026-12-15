@@ -14,6 +14,7 @@ export interface ChallengeBooking {
 }
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
+const LEGACY_BOOKINGS_KEY = "challange_bookings";
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
@@ -40,7 +41,57 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 export async function getBookings(studentId: number): Promise<ChallengeBooking[]> {
   const query = new URLSearchParams({ studentId: String(studentId) });
   const result = await apiRequest<{ bookings: ChallengeBooking[] }>(`/api/bookings?${query}`);
-  return result.bookings;
+  return importLegacyBookings(studentId, result.bookings);
+}
+
+async function importLegacyBookings(
+  studentId: number,
+  remoteBookings: ChallengeBooking[]
+): Promise<ChallengeBooking[]> {
+  if (typeof window === "undefined") return remoteBookings;
+
+  let localBookings: ChallengeBooking[];
+  try {
+    const raw = window.localStorage.getItem(LEGACY_BOOKINGS_KEY);
+    if (!raw) return remoteBookings;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return remoteBookings;
+    localBookings = parsed as ChallengeBooking[];
+  } catch {
+    return remoteBookings;
+  }
+
+  const legacyBookings = localBookings.filter((booking) => booking.studentId === studentId);
+  if (!legacyBookings.length) return remoteBookings;
+
+  const merged = [...remoteBookings];
+  const importedIds = new Set<number>();
+  for (const legacy of legacyBookings) {
+    const normalizedPhone = (legacy.phoneNo ?? "").replace(/\D/g, "");
+    const alreadyInDatabase = normalizedPhone && merged.some(
+      (booking) => (booking.phoneNo ?? "").replace(/\D/g, "") === normalizedPhone
+    );
+    if (alreadyInDatabase) {
+      importedIds.add(legacy.id);
+      continue;
+    }
+    try {
+      const { id, createdAt, ...fields } = legacy;
+      const imported = await addBooking({ ...fields, deliveryStatus: legacy.deliveryStatus ?? "pending" });
+      merged.push(imported);
+      importedIds.add(id);
+    } catch {
+      // Keep records that could not be migrated so they can be retried later.
+    }
+  }
+
+  if (importedIds.size) {
+    const remaining = localBookings.filter((booking) => !importedIds.has(booking.id));
+    if (remaining.length) window.localStorage.setItem(LEGACY_BOOKINGS_KEY, JSON.stringify(remaining));
+    else window.localStorage.removeItem(LEGACY_BOOKINGS_KEY);
+  }
+
+  return merged.sort((first, second) => second.createdAt.localeCompare(first.createdAt));
 }
 
 export async function addBooking(entry: Omit<ChallengeBooking, "id" | "createdAt">): Promise<ChallengeBooking> {
