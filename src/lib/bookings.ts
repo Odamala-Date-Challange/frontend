@@ -13,10 +13,14 @@ export interface ChallengeBooking {
   createdAt: string;
 }
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
+const API_BASE = (configuredApiUrl || (process.env.NODE_ENV === "development" ? "http://localhost:4000" : "")).replace(/\/$/, "");
 const LEGACY_BOOKINGS_KEY = "challange_bookings";
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!API_BASE) {
+    throw new Error("Backend URL is not configured. Set NEXT_PUBLIC_API_URL for the frontend deployment.");
+  }
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {

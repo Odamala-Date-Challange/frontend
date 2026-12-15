@@ -55,7 +55,8 @@ interface BackendHealthInfo {
   apiStatus: string;
 }
 
-const BACKEND_API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
+const configuredBackendUrl = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
+const BACKEND_API_URL = (configuredBackendUrl || (process.env.NODE_ENV === "development" ? "http://localhost:4000" : "")).replace(/\/$/, "");
 
 const WHATSAPP_STORAGE_KEY = "challange_whatsapp_connection";
 
@@ -121,6 +122,11 @@ export function DashboardView() {
     setBackendChecking(true);
     setBackendCheckError("");
     setBackendHealth(null);
+    if (!BACKEND_API_URL) {
+      setBackendCheckError("NEXT_PUBLIC_API_URL is not configured.");
+      setBackendChecking(false);
+      return;
+    }
     void fetch(`${BACKEND_API_URL}/health`, { cache: "no-store" })
       .then(async (response) => {
         const result = await response.json() as BackendHealthInfo;
