@@ -736,7 +736,7 @@ export function DashboardView() {
                   </aside>
 
                   <div className="min-h-[520px] rounded-[24px] border-4 border-white/90 bg-[#FFF3E4] p-4 sm:p-6 lg:p-7">
-                    {selectedChallengeType || selectedChallengeTypeId === null ? (
+                    {selectedChallengeStudentId !== null ? (
                       <>
                         <div className="flex flex-col justify-between gap-3 border-b border-[#E9D6C1] pb-5 sm:flex-row sm:items-center">
                           <div>
@@ -807,8 +807,8 @@ export function DashboardView() {
                     ) : (
                       <div className="flex h-full min-h-72 items-center justify-center text-center">
                         <div>
-                          <h3 className="text-lg font-semibold text-[#351A0D]">Select a challenge</h3>
-                          <p className="mt-1 text-sm text-[#8E6B50]">Challenge data and payment progress will appear here.</p>
+                          <h3 className="text-lg font-semibold text-[#351A0D]">Select account</h3>
+                          <p className="mt-1 text-sm text-[#8E6B50]">Choose a student to view their challenge, payment, and delivery details.</p>
                         </div>
                       </div>
                     )}
