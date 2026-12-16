@@ -125,6 +125,19 @@ export function StudentDashboardView() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function resetBookingForm() {
+    setPackCount("1");
+    setBookingName("");
+    setBookingHouseName("");
+    setBookingAddress("");
+    setBookingMahall("");
+    setBookingPhone("");
+    setBookingWhatsapp("");
+    setWhatsappSameAsPhone(false);
+    setPaymentAmount("");
+    setPaymentStatus("");
+  }
+
   async function handleCreateBooking(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!student || !activeChallengeType) return;
@@ -188,16 +201,7 @@ export function StudentDashboardView() {
     }
     setBookingFormOpen(false);
     setEditingBookingId(null);
-    setPackCount("1");
-    setBookingName("");
-    setBookingHouseName("");
-    setBookingAddress("");
-    setBookingMahall("");
-    setBookingPhone("");
-    setBookingWhatsapp("");
-    setWhatsappSameAsPhone(false);
-    setPaymentAmount("");
-    setPaymentStatus("");
+    resetBookingForm();
   }
 
   function handleEditBooking(booking: ChallengeBooking) {
@@ -444,7 +448,7 @@ export function StudentDashboardView() {
                 <p className="mt-1 text-sm text-neutral-600">Create orders and manage your {activeChallengeType?.name ?? "challenge"} bookings.</p>
               </div>
               {activeNav === "booking" && !bookingFormOpen && (
-                <Button type="button" onClick={() => { setEditingBookingId(null); setBookingFormOpen(true); }} disabled={remainingPacks === 0} className="gap-2 rounded-xl bg-[#F28C00] text-black hover:bg-[#E27F00]">
+                <Button type="button" onClick={() => { resetBookingForm(); setEditingBookingId(null); setBookingFormOpen(true); }} disabled={remainingPacks === 0} className="gap-2 rounded-xl bg-[#F28C00] text-black hover:bg-[#E27F00]">
                   <HugeiconsIcon icon={Add01Icon} size={18} strokeWidth={1.75} /> Add Item
                 </Button>
               )}
@@ -531,7 +535,7 @@ export function StudentDashboardView() {
                         <span>{editingBookingId === null ? "Submit Booking" : "Update Booking"}</span>
                         <CheckCircle2 size={18} strokeWidth={1.8} aria-hidden="true" />
                       </Button>
-                      <Button type="button" variant="outline" onClick={() => { setBookingFormOpen(false); setEditingBookingId(null); }} className="gap-2 rounded-xl">
+                      <Button type="button" variant="outline" onClick={() => { resetBookingForm(); setBookingFormOpen(false); setEditingBookingId(null); }} className="gap-2 rounded-xl">
                         <HugeiconsIcon icon={ArrowLeft02Icon} size={16} strokeWidth={1.75} /> Back
                       </Button>
                     </div>
