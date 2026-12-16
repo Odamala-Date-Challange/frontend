@@ -28,17 +28,20 @@ export function Screen() {
       {/* Left Content Column (Full Mobile Stack on < lg) */}
       <section className="flex flex-1 flex-col justify-between gap-8 px-6 py-8 sm:px-14 sm:py-12 lg:gap-0 lg:px-16 lg:py-14">
         {/* Top Institution Name */}
-        <div className="space-y-1">
-          <p className="text-lg font-medium leading-snug tracking-tight sm:text-xl">
-            <span className="bg-[#F5D28B] px-1 py-0.5">
-              Sheikh Fareed Auliya
-            </span>
-          </p>
-          <p className="text-lg font-medium leading-snug tracking-tight sm:text-xl">
-            <span className="bg-[#F5D28B] px-1 py-0.5">
-              Da&rsquo;wa College, Odamala
-            </span>
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <p className="text-lg font-medium leading-snug tracking-tight sm:text-xl">
+              <span className="bg-[#F5D28B] px-1 py-0.5">
+                Sheikh Fareed Auliya
+              </span>
+            </p>
+            <p className="text-lg font-medium leading-snug tracking-tight sm:text-xl">
+              <span className="bg-[#F5D28B] px-1 py-0.5">
+                Da&rsquo;wa College, Odamala
+              </span>
+            </p>
+          </div>
+          <InstallAppButton className="shrink-0 md:hidden" />
         </div>
 
         {/* Center Title & Login Button */}
@@ -66,7 +69,6 @@ export function Screen() {
                 strokeWidth={1.75}
               />
             </Link>
-            <InstallAppButton className="md:hidden" />
           </div>
         </div>
 
