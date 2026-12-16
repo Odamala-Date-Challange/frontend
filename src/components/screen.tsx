@@ -1,13 +1,27 @@
 "use client";
 
+import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { FingerAccessIcon } from "@hugeicons/core-free-icons";
 import { buttonVariants } from "@/components/ui/button";
+import { getSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export function Screen() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const existing = getSession();
+    if (existing?.loginType === "student") {
+      router.replace("/student-dashboard");
+    } else if (existing?.loginType === "personal") {
+      router.replace("/dashboard");
+    }
+  }, [router]);
+
   return (
     <main className="flex min-h-screen w-full flex-col bg-[#FFF8ED] text-[#2D160C] lg:flex-row">
       {/* Left Content Column (Full Mobile Stack on < lg) */}

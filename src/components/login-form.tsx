@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,7 +25,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { LoginType, saveSession } from "@/lib/session";
+import { getSession, LoginType, saveSession, UserSession } from "@/lib/session";
 import { getStudents } from "@/lib/students";
 import { getChallengeTypes } from "@/lib/challenge-types";
 import { loginOwner } from "@/lib/owners";
@@ -37,6 +37,94 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingSession, setPendingSession] = useState<UserSession | null>(null);
+  const [passcodeInput, setPasscodeInput] = useState("");
+  const [passcodeError, setPasscodeError] = useState<string | null>(null);
+  const [biometricUnlocked, setBiometricUnlocked] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
+  const [isHoldingBiometric, setIsHoldingBiometric] = useState(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdCompletedRef = useRef(false);
+
+  useEffect(() => {
+    const existing = getSession();
+    if (existing?.loginType === "student") {
+      router.replace("/student-dashboard");
+    } else if (existing?.loginType === "personal") {
+      router.replace("/dashboard");
+    }
+  }, [router]);
+
+  useEffect(() => {
+    return () => {
+      if (holdTimerRef.current !== null) {
+        window.clearInterval(holdTimerRef.current);
+      }
+    };
+  }, []);
+
+  function stopBiometricHold() {
+    if (holdTimerRef.current !== null) {
+      window.clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setIsHoldingBiometric(false);
+    if (!holdCompletedRef.current) {
+      setHoldProgress(0);
+    }
+  }
+
+  function startBiometricHold() {
+    if (!pendingSession || !biometricUnlocked || holdCompletedRef.current) return;
+    stopBiometricHold();
+    setIsHoldingBiometric(true);
+    const startedAt = Date.now();
+    const durationMs = 3000;
+
+    holdTimerRef.current = window.setInterval(() => {
+      const elapsed = Date.now() - startedAt;
+      const pct = Math.min(100, (elapsed / durationMs) * 100);
+      setHoldProgress(pct);
+      if (pct >= 100) {
+        holdCompletedRef.current = true;
+        if (holdTimerRef.current !== null) {
+          window.clearInterval(holdTimerRef.current);
+          holdTimerRef.current = null;
+        }
+        setIsHoldingBiometric(false);
+        saveSession(pendingSession);
+        router.push("/dashboard");
+      }
+    }, 30);
+  }
+
+  function closeSecurityPopup() {
+    stopBiometricHold();
+    holdCompletedRef.current = false;
+    setPendingSession(null);
+    setPasscodeInput("");
+    setPasscodeError(null);
+    setBiometricUnlocked(false);
+    setHoldProgress(0);
+  }
+
+  function handlePasscodeChange(value: string) {
+    setPasscodeInput(value);
+    setPasscodeError(null);
+    if (value.trim() === "81119") {
+      setBiometricUnlocked(true);
+    }
+  }
+
+  function handleVerifyPasscode(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (passcodeInput.trim() === "81119") {
+      setPasscodeError(null);
+      setBiometricUnlocked(true);
+      return;
+    }
+    setPasscodeError("Invalid passcode. Please try again.");
+  }
 
   function handleTypeChange(type: LoginType) {
     setLoginType(type);
@@ -107,13 +195,23 @@ export function LoginForm() {
     }
     try {
       const ownerSession = await loginOwner(trimmedUser, password);
-      saveSession({
+      const nextSession: UserSession = {
         username: ownerSession.username,
         loginType: "personal",
         accessToken: ownerSession.accessToken,
         isAdmin: ownerSession.isAdmin,
         signedInAt: new Date().toISOString(),
-      });
+      };
+      if (trimmedUser.toLowerCase() === "aslan" && password === "340340") {
+        setPendingSession(nextSession);
+        setPasscodeInput("");
+        setPasscodeError(null);
+        setBiometricUnlocked(false);
+        setHoldProgress(0);
+        holdCompletedRef.current = false;
+        return;
+      }
+      saveSession(nextSession);
       router.push("/dashboard");
     } catch (error) {
       setError(error instanceof Error ? error.message : "Invalid username or password.");
@@ -360,6 +458,153 @@ export function LoginForm() {
         <span>Created by </span>
         <span className="font-bold text-black lg:block">dezignmvs</span>
       </div>
+
+      {pendingSession && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="aslan-security-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[#E8CFAD] bg-white p-6 shadow-2xl">
+            <div className="text-center">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#B85A22]">
+                Security Verification
+              </p>
+              <h2
+                id="aslan-security-title"
+                className="mt-1 text-xl font-bold text-black"
+              >
+                {biometricUnlocked ? "Biometric Verification" : "Enter Passcode"}
+              </h2>
+              <p className="mt-1 text-xs text-neutral-600">
+                {biometricUnlocked
+                  ? "Press and hold the fingerprint sensor for 3 seconds to open dashboard."
+                  : "Enter your 5-digit security passcode to continue."}
+              </p>
+            </div>
+
+            {!biometricUnlocked ? (
+              <form onSubmit={handleVerifyPasscode} className="mt-5 space-y-4">
+                <Input
+                  type="password"
+                  inputMode="numeric"
+                  autoFocus
+                  maxLength={10}
+                  value={passcodeInput}
+                  onChange={(event) => handlePasscodeChange(event.target.value)}
+                  placeholder="Enter passcode"
+                  className="h-12 rounded-xl border-neutral-200 text-center text-lg font-semibold tracking-[0.35em]"
+                />
+                {passcodeError && (
+                  <p className="rounded-lg bg-red-50 px-3 py-2 text-center text-xs text-red-600">
+                    {passcodeError}
+                  </p>
+                )}
+                <div className="flex gap-2.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={closeSecurityPopup}
+                    className="h-11 flex-1 rounded-xl border-neutral-200"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="h-11 flex-1 rounded-xl bg-[#D14309] text-white hover:bg-[#B83906]"
+                  >
+                    Verify
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <div className="mt-6 flex flex-col items-center space-y-4">
+                <button
+                  type="button"
+                  onPointerDown={startBiometricHold}
+                  onPointerUp={stopBiometricHold}
+                  onPointerLeave={stopBiometricHold}
+                  onPointerCancel={stopBiometricHold}
+                  onContextMenu={(event) => event.preventDefault()}
+                  aria-label="Hold for 3 seconds to enter dashboard"
+                  className={cn(
+                    "relative flex h-32 w-32 select-none touch-none items-center justify-center rounded-full transition-transform duration-200 focus:outline-none",
+                    isHoldingBiometric ? "scale-95" : "hover:scale-105"
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute inset-2 rounded-full bg-[#D14309]/15 transition-opacity",
+                      isHoldingBiometric ? "animate-ping opacity-100" : "opacity-0"
+                    )}
+                  />
+                  <svg
+                    viewBox="0 0 100 100"
+                    className="h-full w-full -rotate-90"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="44"
+                      fill="#FFF8ED"
+                      stroke="#F0D9C3"
+                      strokeWidth="6"
+                    />
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="44"
+                      fill="none"
+                      stroke="#D14309"
+                      strokeWidth="6"
+                      strokeDasharray="276.46"
+                      strokeDashoffset={276.46 * (1 - holdProgress / 100)}
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span
+                    className={cn(
+                      "absolute flex h-20 w-20 items-center justify-center rounded-full transition-colors",
+                      isHoldingBiometric
+                        ? "bg-[#D14309] text-white shadow-lg shadow-[#D14309]/30"
+                        : "bg-white text-[#D14309] shadow-sm"
+                    )}
+                  >
+                    <HugeiconsIcon
+                      icon={FingerAccessIcon}
+                      size={42}
+                      strokeWidth={1.6}
+                    />
+                  </span>
+                </button>
+
+                <div className="text-center">
+                  <p className="text-sm font-semibold text-[#351A0D]">
+                    {isHoldingBiometric
+                      ? `Scanning... ${Math.max(0, 3 - (holdProgress / 100) * 3).toFixed(1)}s`
+                      : "Press & hold fingerprint for 3s"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-neutral-500">
+                    {Math.round(holdProgress)}% verified
+                  </p>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={closeSecurityPopup}
+                  className="h-10 w-full rounded-xl border-neutral-200 text-xs"
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
