@@ -46,6 +46,7 @@ import {
   updateBooking,
 } from "@/lib/bookings";
 import { Input } from "@/components/ui/input";
+import { InstallAppButton } from "@/components/install-app-button";
 
 export function StudentDashboardView() {
   const router = useRouter();
@@ -150,7 +151,7 @@ export function StudentDashboardView() {
         booking.phoneNo.replace(/\D/g, "") === normalizedBookingPhone
     );
     if (duplicatePhone) {
-      toast.error("This phone number is already registered. You cannot book it again.");
+      toast.error("This phone number already has a booking. Each number can be registered only once across all quotas.");
       return;
     }
 
@@ -335,6 +336,7 @@ export function StudentDashboardView() {
           />
         </div>
       </header>
+      <div className="flex justify-end px-4 pt-3 md:hidden"><InstallAppButton /></div>
 
       <div className="flex flex-1 md:pt-3">
         <aside className="hidden w-56 shrink-0 flex-col justify-between rounded-tr-2xl bg-[#F7DCC2] p-3 md:sticky md:top-0 md:flex md:h-[calc(100vh-7.75rem)]">

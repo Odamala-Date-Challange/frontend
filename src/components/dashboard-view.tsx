@@ -34,6 +34,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InstallAppButton } from "@/components/install-app-button";
 import { clearSession, getSession, UserSession } from "@/lib/session";
 import {
   getStudents,
@@ -513,6 +514,7 @@ export function DashboardView() {
           />
         </div>
       </header>
+      <div className="flex justify-end px-4 pt-3 md:hidden"><InstallAppButton /></div>
 
       {/* Body: Desktop Left Sidebar + Main Content */}
       <div className="flex flex-1 md:pt-3">

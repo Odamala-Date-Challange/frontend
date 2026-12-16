@@ -9,6 +9,7 @@ import { FingerAccessIcon } from "@hugeicons/core-free-icons";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { InstallAppButton } from "@/components/install-app-button";
 
 export function Screen() {
   const router = useRouter();
@@ -50,7 +51,7 @@ export function Screen() {
             Panel
           </h1>
 
-          <div className="mt-7 lg:mt-8">
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-start lg:mt-8">
             <Link
               href="/login"
               className={cn(
@@ -65,6 +66,7 @@ export function Screen() {
                 strokeWidth={1.75}
               />
             </Link>
+            <InstallAppButton className="md:hidden" />
           </div>
         </div>
 
