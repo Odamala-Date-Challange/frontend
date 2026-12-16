@@ -57,7 +57,7 @@ export function StudentForm() {
       return;
     }
 
-    toast.success("Form submitted successfully!");
+    toast.success("Account created. Username: your admission number; password: your registered phone number.");
     setName("");
     setPhoneNumber("");
     setStudentClass("");

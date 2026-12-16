@@ -174,7 +174,14 @@ export function LoginForm() {
           : null;
       }).find(Boolean);
 
-      return roleType ? [{ student: entry, challengeType: roleType }] : [];
+      if (roleType) return [{ student: entry, challengeType: roleType }];
+
+      // Accounts created from the public form may not have roles assigned yet.
+      // Let those students use their admission number as their username.
+      if (!(entry.roles ?? []).length && normalizedCode === entry.admissionNo.trim().toLowerCase()) {
+        return [{ student: entry, challengeType: challengeTypes[0] }];
+      }
+      return [];
     })[0];
 
     if (match) {
@@ -182,7 +189,7 @@ export function LoginForm() {
         username: trimmedUser,
         loginType: "student",
         studentId: match.student.id,
-        challengeTypeId: match.challengeType.id,
+        ...(match.challengeType ? { challengeTypeId: match.challengeType.id } : {}),
         signedInAt: new Date().toISOString(),
       });
       router.push("/student-dashboard");
@@ -282,7 +289,7 @@ export function LoginForm() {
               Login
             </CardTitle>
             <CardDescription className="text-sm text-neutral-600">
-              Admins can use their account credentials. Participants can use a username from User Roles and their registered phone number as the password.
+              Admins can use their account credentials. Participants use their registered phone number as the password. If no role is assigned, use the admission number as the username.
             </CardDescription>
           </CardHeader>
 
