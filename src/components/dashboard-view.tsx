@@ -58,6 +58,8 @@ import {
   sendWhatsappMessage,
   stopWhatsappConnection,
   WhatsappStatusResponse,
+  WhatsappTemplate,
+  WhatsappTemplateEvent,
 } from "@/lib/whatsapp";
 
 type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "challenge" | "class-base";
@@ -110,9 +112,12 @@ export function DashboardView() {
     lastError: null,
   });
   const [whatsappLoading, setWhatsappLoading] = useState(false);
-  const [whatsappTemplateImageUrl, setWhatsappTemplateImageUrl] = useState("");
-  const [whatsappTemplateMessage, setWhatsappTemplateMessage] = useState("");
-  const [whatsappTemplateUpdatedAt, setWhatsappTemplateUpdatedAt] = useState<string | null>(null);
+  const [whatsappTemplateEvent, setWhatsappTemplateEvent] = useState<WhatsappTemplateEvent>("booking");
+  const [whatsappTemplates, setWhatsappTemplates] = useState<Record<WhatsappTemplateEvent, WhatsappTemplate>>({
+    booking: { imageUrl: "", message: "", updatedAt: null },
+    payment_receipt: { imageUrl: "", message: "", updatedAt: null },
+  });
+  const activeWhatsappTemplate = whatsappTemplates[whatsappTemplateEvent];
   const [whatsappTemplateSaving, setWhatsappTemplateSaving] = useState(false);
   const [whatsappTestPhone, setWhatsappTestPhone] = useState("");
   const [whatsappSendingTest, setWhatsappSendingTest] = useState(false);
@@ -243,11 +248,12 @@ export function DashboardView() {
     void (async () => {
       await syncWhatsapp(true);
       try {
-        const template = await getWhatsappTemplate();
+        const [bookingTemplate, receiptTemplate] = await Promise.all([
+          getWhatsappTemplate("booking"),
+          getWhatsappTemplate("payment_receipt"),
+        ]);
         if (!isActive) return;
-        setWhatsappTemplateImageUrl(template.imageUrl);
-        setWhatsappTemplateMessage(template.message);
-        setWhatsappTemplateUpdatedAt(template.updatedAt);
+        setWhatsappTemplates({ booking: bookingTemplate, payment_receipt: receiptTemplate });
       } catch {
         // Template may not be configured yet if DB is unavailable.
       }
@@ -294,12 +300,10 @@ export function DashboardView() {
     setWhatsappTemplateSaving(true);
     try {
       const saved = await saveWhatsappTemplate({
-        imageUrl: whatsappTemplateImageUrl.trim(),
-        message: whatsappTemplateMessage.trim(),
-      });
-      setWhatsappTemplateImageUrl(saved.imageUrl);
-      setWhatsappTemplateMessage(saved.message);
-      setWhatsappTemplateUpdatedAt(saved.updatedAt);
+        imageUrl: activeWhatsappTemplate.imageUrl.trim(),
+        message: activeWhatsappTemplate.message.trim(),
+      }, whatsappTemplateEvent);
+      setWhatsappTemplates((current) => ({ ...current, [whatsappTemplateEvent]: saved }));
       toast.success("WhatsApp message template saved.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save WhatsApp template.");
@@ -318,8 +322,8 @@ export function DashboardView() {
     try {
       await sendWhatsappMessage({
         phoneNo: whatsappTestPhone.trim(),
-        imageUrl: whatsappTemplateImageUrl.trim(),
-        message: whatsappTemplateMessage.trim(),
+        imageUrl: activeWhatsappTemplate.imageUrl.trim(),
+        message: activeWhatsappTemplate.message.trim(),
       });
       toast.success("Test WhatsApp message sent!");
     } catch (error) {
@@ -2154,14 +2158,28 @@ export function DashboardView() {
                 <Card className="rounded-2xl border-neutral-200 bg-white shadow-xs">
                   <CardHeader className="pb-3">
                     <CardTitle className="text-lg font-bold text-black">
-                      Message Creation (Image + Text)
+                      WhatsApp Messages (Image + Text)
                     </CardTitle>
                     <CardDescription className="text-sm text-neutral-600">
-                      Set an image link and message to save for sending via
-                      WhatsApp.
+                      Create separate messages for new bookings and paid orders.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-5">
+                    <div className="flex flex-wrap gap-2 rounded-xl bg-neutral-50 p-1.5">
+                      {([
+                        ["booking", "When a booking is placed"],
+                        ["payment_receipt", "When payment is marked paid"],
+                      ] as const).map(([event, label]) => (
+                        <button
+                          key={event}
+                          type="button"
+                          onClick={() => setWhatsappTemplateEvent(event)}
+                          className={cn("rounded-lg px-4 py-2 text-sm font-semibold transition-colors", whatsappTemplateEvent === event ? "bg-white text-[#D14309] shadow-sm" : "text-neutral-600 hover:bg-white/70")}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                     <form onSubmit={handleSaveWhatsappTemplate} className="space-y-4">
                       <div className="grid gap-5 md:grid-cols-[1.4fr_1fr]">
                         <div className="space-y-4">
@@ -2175,10 +2193,11 @@ export function DashboardView() {
                             <Input
                               id="wa-image-url"
                               type="url"
-                              value={whatsappTemplateImageUrl}
-                              onChange={(event) =>
-                                setWhatsappTemplateImageUrl(event.target.value)
-                              }
+                              value={activeWhatsappTemplate.imageUrl}
+                              onChange={(event) => setWhatsappTemplates((current) => ({
+                                ...current,
+                                [whatsappTemplateEvent]: { ...current[whatsappTemplateEvent], imageUrl: event.target.value },
+                              }))}
                               placeholder="https://res.cloudinary.com/da6fjyirm/image/upload/v1797355075/date_thnks_copy_b3xzk1.jpg"
                               className="h-11 rounded-xl border-neutral-200"
                             />
@@ -2194,13 +2213,19 @@ export function DashboardView() {
                             <textarea
                               id="wa-template-message"
                               rows={5}
-                              value={whatsappTemplateMessage}
-                              onChange={(event) =>
-                                setWhatsappTemplateMessage(event.target.value)
-                              }
+                              value={activeWhatsappTemplate.message}
+                              onChange={(event) => setWhatsappTemplates((current) => ({
+                                ...current,
+                                [whatsappTemplateEvent]: { ...current[whatsappTemplateEvent], message: event.target.value },
+                              }))}
                               placeholder="Enter the message text to send with the image..."
                               className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-black placeholder:text-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14309]"
                             />
+                            {whatsappTemplateEvent === "payment_receipt" && (
+                              <p className="text-xs leading-relaxed text-neutral-500">
+                                Use {"{location}"} for the house name on Mahallu bookings or the address on Individual bookings. You can also use {"{name}"}, {"{houseName}"}, {"{address}"}, and {"{orderCount}"}. Order count is the number of packs booked.
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -2209,10 +2234,10 @@ export function DashboardView() {
                             Image Preview
                           </p>
                           <div className="flex min-h-[180px] flex-1 items-center justify-center overflow-hidden rounded-xl border border-dashed border-neutral-200 bg-white p-2">
-                            {whatsappTemplateImageUrl.trim() ? (
+                            {activeWhatsappTemplate.imageUrl.trim() ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
-                                src={whatsappTemplateImageUrl.trim()}
+                                src={activeWhatsappTemplate.imageUrl.trim()}
                                 alt="WhatsApp template preview"
                                 className="max-h-52 w-auto rounded-lg object-contain"
                               />
@@ -2240,10 +2265,10 @@ export function DashboardView() {
                             {whatsappTemplateSaving ? "Saving..." : "Save Message"}
                           </span>
                         </Button>
-                        {whatsappTemplateUpdatedAt && (
+                        {activeWhatsappTemplate.updatedAt && (
                           <span className="text-xs text-neutral-500">
                             Last saved:{" "}
-                            {new Date(whatsappTemplateUpdatedAt).toLocaleString()}
+                            {new Date(activeWhatsappTemplate.updatedAt).toLocaleString()}
                           </span>
                         )}
                       </div>

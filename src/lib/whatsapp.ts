@@ -14,6 +14,7 @@ export interface WhatsappTemplate {
   message: string;
   updatedAt: string | null;
 }
+export type WhatsappTemplateEvent = "booking" | "payment_receipt";
 
 const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
 const API_BASE = (configuredApiUrl || (process.env.NODE_ENV === "development" ? "http://localhost:4000" : "")).replace(/\/$/, "");
@@ -60,16 +61,16 @@ export function stopWhatsappConnection(): Promise<WhatsappStatusResponse> {
   });
 }
 
-export async function getWhatsappTemplate(): Promise<WhatsappTemplate> {
-  const data = await apiRequest<{ template: WhatsappTemplate }>("/api/whatsapp/template");
+export async function getWhatsappTemplate(event: WhatsappTemplateEvent = "booking"): Promise<WhatsappTemplate> {
+  const data = await apiRequest<{ template: WhatsappTemplate }>(`/api/whatsapp/templates/${event}`);
   return data.template;
 }
 
 export async function saveWhatsappTemplate(input: {
   imageUrl: string;
   message: string;
-}): Promise<WhatsappTemplate> {
-  const data = await apiRequest<{ template: WhatsappTemplate }>("/api/whatsapp/template", {
+}, event: WhatsappTemplateEvent = "booking"): Promise<WhatsappTemplate> {
+  const data = await apiRequest<{ template: WhatsappTemplate }>(`/api/whatsapp/templates/${event}`, {
     method: "PUT",
     body: JSON.stringify(input),
   });
