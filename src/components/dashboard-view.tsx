@@ -1152,7 +1152,6 @@ export function DashboardView() {
                   <button type="button" onClick={() => setActiveTab("challenge")} className="rounded-full bg-[#E88432] px-4 py-2 text-xs font-semibold text-white">Challenge Overview</button>
                   <button type="button" onClick={() => setActiveTab("class-base")} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#65452D]">Class Base</button>
                   <button type="button" onClick={() => setActiveTab("cashback")} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#65452D]">Cashback</button>
-                  <button type="button" onClick={() => setActiveTab("scan")} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#65452D]">Scan Menu</button>
                 </div>
                 <div className="grid min-h-[calc(100vh-13rem)] gap-5 lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-6">
                   <aside className="space-y-4">
@@ -2401,19 +2400,22 @@ export function DashboardView() {
           <button type="button" aria-label="Close more menu" onClick={() => setMobileMoreOpen(false)} className="fixed inset-0 z-40 bg-black/10 md:hidden" />
           <div role="menu" className="fixed right-4 bottom-20 z-50 max-h-[70vh] w-56 overflow-y-auto rounded-2xl border border-[#E8CFAD] bg-white p-1.5 shadow-xl md:hidden">
             <p className="px-3 py-2 text-xs font-semibold text-[#8E6B50]">Signed in as {session.username}</p>
-            <button type="button" role="menuitem" onClick={() => { setActiveTab("user"); setUserMenuOpen(true); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><HugeiconsIcon icon={UserIcon} size={17} strokeWidth={1.75} />User</button>
             <button type="button" role="menuitem" onClick={() => { setActiveTab("user-roles"); setUserMenuOpen(true); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><HugeiconsIcon icon={UserGroupIcon} size={17} strokeWidth={1.75} />Roles</button>
             <button type="button" role="menuitem" onClick={() => { setActiveTab("user-settings"); setUserMenuOpen(true); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><HugeiconsIcon icon={Settings01Icon} size={17} strokeWidth={1.75} />Settings</button>
             {session.isAdmin && <button type="button" role="menuitem" onClick={() => { setActiveTab("whatsapp"); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><HugeiconsIcon icon={WhatsappIcon} size={17} strokeWidth={1.75} />WhatsApp</button>}
+            <button type="button" role="menuitem" onClick={() => { setActiveTab("scan"); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><ScanLine size={17} />QR Scan</button>
             <div className="my-1 border-t border-neutral-100" />
             <button type="button" role="menuitem" onClick={handleSignOut} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[#A92A1D] hover:bg-red-50"><HugeiconsIcon icon={Logout01Icon} size={17} strokeWidth={1.75} />Sign Out</button>
           </div>
         </>
       )}
 
-      <nav aria-label="Mobile navigation" className="fixed right-3 bottom-3 left-3 z-30 grid grid-cols-3 gap-1 rounded-2xl bg-[#F7DCC2] p-1.5 shadow-md md:hidden">
+      <nav aria-label="Mobile navigation" className="fixed right-3 bottom-3 left-3 z-30 grid grid-cols-4 gap-1 rounded-2xl bg-[#F7DCC2] p-1.5 shadow-md md:hidden">
         <button type="button" onClick={() => { setActiveTab("home"); setMobileMoreOpen(false); }} className={cn("flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-medium", activeTab === "home" ? "bg-[#E6BE98] font-semibold text-black" : "text-neutral-800 hover:bg-[#EED0B4]")}>
           <HugeiconsIcon icon={Home01Icon} size={18} strokeWidth={1.75} /><span>Home</span>
+        </button>
+        <button type="button" onClick={() => { setActiveTab("user"); setMobileMoreOpen(false); }} className={cn("flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-medium", ["user", "user-roles", "user-settings"].includes(activeTab) ? "bg-[#E6BE98] font-semibold text-black" : "text-neutral-800 hover:bg-[#EED0B4]")}>
+          <HugeiconsIcon icon={UserIcon} size={18} strokeWidth={1.75} /><span>User</span>
         </button>
         <button type="button" onClick={() => { setActiveTab("challenge"); setChallengeMenuOpen(true); setMobileMoreOpen(false); }} className={cn("flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-medium", ["challenge", "class-base", "cashback", "scan"].includes(activeTab) ? "bg-[#E6BE98] font-semibold text-black" : "text-neutral-800 hover:bg-[#EED0B4]")}>
           <HugeiconsIcon icon={Analytics01Icon} size={18} strokeWidth={1.75} /><span>Challenge</span>
