@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { QRCodeSVG } from "qrcode.react";
 import type { FormEvent } from "react";
 import {
   CircleDollarSign,
@@ -47,6 +48,7 @@ import {
 } from "@/lib/bookings";
 import { Input } from "@/components/ui/input";
 import { InstallAppButton } from "@/components/install-app-button";
+import { CashbackAccount, getCashbackAccount, mahallQrPayload } from "@/lib/cashback";
 
 export function StudentDashboardView() {
   const router = useRouter();
@@ -54,6 +56,7 @@ export function StudentDashboardView() {
   const [activeChallengeType, setActiveChallengeType] = useState<ChallengeType | null>(null);
   const [challengeTypes, setChallengeTypes] = useState<ChallengeType[]>([]);
   const [bookings, setBookings] = useState<ChallengeBooking[]>([]);
+  const [cashbackAccount, setCashbackAccount] = useState<CashbackAccount | null>(null);
   const [bookingFormOpen, setBookingFormOpen] = useState(false);
   const [editingBookingId, setEditingBookingId] = useState<number | null>(null);
   const [packCount, setPackCount] = useState("1");
@@ -102,6 +105,10 @@ export function StudentDashboardView() {
         setChallengeTypes(currentTypes);
         const currentBookings = await getBookings(currentStudent.id);
         if (isActive) setBookings(currentBookings);
+        if (currentType?.name.trim().toLowerCase().startsWith("mahall")) {
+          const account = await getCashbackAccount(currentStudent.id);
+          if (isActive) setCashbackAccount(account);
+        }
       } catch (error) {
         if (isActive) toast.error(error instanceof Error ? error.message : "Could not load your account data.");
       } finally {
@@ -115,6 +122,11 @@ export function StudentDashboardView() {
     setMoreMenuOpen(false);
     clearSession();
     router.replace("/login");
+  }
+
+  async function refreshCashbackAccount() {
+    if (!student || !hasCashbackMenu) return;
+    try { setCashbackAccount(await getCashbackAccount(student.id)); } catch { /* Keep the current summary visible if the refresh fails. */ }
   }
 
   function navigateTo(section: "home" | "booking" | "order" | "payment" | "cashback") {
@@ -196,6 +208,7 @@ export function StudentDashboardView() {
         setBookings((current) => [created, ...current]);
         toast.success("Booking created.");
       }
+      await refreshCashbackAccount();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save the booking.");
       return;
@@ -227,6 +240,7 @@ export function StudentDashboardView() {
     try {
       await removeBooking(id, student.id);
       setBookings((current) => current.filter((booking) => booking.id !== id));
+      await refreshCashbackAccount();
       toast.success("Booking deleted.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not delete the booking.");
@@ -242,6 +256,7 @@ export function StudentDashboardView() {
     try {
       const updated = await updateBooking(id, { ...changes, deliveryStatus: nextStatus });
       setBookings((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      await refreshCashbackAccount();
       toast.success(
         nextStatus === "delivered"
           ? "Order marked as delivered."
@@ -263,6 +278,7 @@ export function StudentDashboardView() {
         paymentAmount: status === "partially_paid" ? amount : undefined,
       });
       setBookings((current) => current.map((item) => item.id === updated.id ? updated : item));
+      await refreshCashbackAccount();
       setPaymentUpdateId(null);
       setPaymentUpdateAmount("");
       toast.success(status === "paid" ? "Payment marked as paid." : "Partial payment recorded.");
@@ -311,6 +327,8 @@ export function StudentDashboardView() {
   const studentBookings = bookings.filter(
     (booking) => booking.studentId === student.id && booking.challengeTypeId === activeChallengeType?.id,
   );
+  const mahallChallengeTypeIds = new Set(challengeTypes.filter((type) => type.name.trim().toLowerCase().startsWith("mahall")).map((type) => type.id));
+  const studentCashbackBookings = bookings.filter((booking) => booking.studentId === student.id && mahallChallengeTypeIds.has(booking.challengeTypeId));
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-[#FFF8ED] text-[#2D160C]">
@@ -771,7 +789,7 @@ export function StudentDashboardView() {
                   };
                 };
 
-                const totalCashback = studentBookings.reduce(
+                const totalCashback = studentCashbackBookings.reduce(
                   (sum, booking) => sum + getOrderCashback(booking).total,
                   0
                 );
@@ -788,14 +806,24 @@ export function StudentDashboardView() {
                         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D14309] text-white"><CircleDollarSign size={19} /></span>
                         <div>
                           <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500">Total cashback</p>
-                          <p className="text-xl font-bold leading-tight text-[#2D160C]">{totalCashback}rs</p>
+                          <p className="text-xl font-bold leading-tight text-[#2D160C]">{cashbackAccount?.earnedAmount ?? totalCashback}rs</p>
+                          <p className="mt-1 text-[11px] text-neutral-500">Paid {cashbackAccount?.paidAmount ?? 0}rs · Pending {Math.max(0, (cashbackAccount?.earnedAmount ?? totalCashback) - (cashbackAccount?.paidAmount ?? 0))}rs</p>
                         </div>
                       </div>
                     </div>
 
-                    {studentBookings.length ? (
+                    <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#E8CFAD] bg-white p-5 sm:flex-row">
+                      <div className="rounded-xl border border-[#F3E4CF] bg-white p-3"><QRCodeSVG value={mahallQrPayload(student.id)} size={144} level="M" includeMargin /></div>
+                      <div className="text-center sm:text-left">
+                        <h2 className="font-semibold text-[#2D160C]">Your Mahall cashback QR</h2>
+                        <p className="mt-1 max-w-md text-sm text-neutral-600">Show this QR to an owner or administrator to view your Mahall account and cashback payout status.</p>
+                        <p className="mt-3 text-sm font-medium text-[#8A4E24]">{(cashbackAccount?.earnedAmount ?? totalCashback) === 0 ? "No cashback earned yet" : (cashbackAccount?.earnedAmount ?? totalCashback) <= (cashbackAccount?.paidAmount ?? 0) ? "All cashback paid" : `${Math.max(0, (cashbackAccount?.earnedAmount ?? totalCashback) - (cashbackAccount?.paidAmount ?? 0))}rs cashback pending`}</p>
+                      </div>
+                    </div>
+
+                    {studentCashbackBookings.length ? (
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        {studentBookings.map((booking, index) => {
+                        {studentCashbackBookings.map((booking, index) => {
                           const cb = getOrderCashback(booking);
                           const orderType = challengeTypes.find((type) => type.id === booking.challengeTypeId);
                           const delivered = booking.deliveryStatus === "delivered";

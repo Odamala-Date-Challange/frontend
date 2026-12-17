@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { QRCodeSVG } from "qrcode.react";
+import { ScanLine, CircleDollarSign } from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
@@ -35,6 +36,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InstallAppButton } from "@/components/install-app-button";
+import { CashbackAdminView } from "@/components/cashback-admin-view";
+import { CashbackAccount, getCashbackAccounts } from "@/lib/cashback";
 import { clearSession, getSession, UserSession } from "@/lib/session";
 import {
   getStudents,
@@ -63,7 +66,7 @@ import {
   WhatsappTemplateEvent,
 } from "@/lib/whatsapp";
 
-type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "challenge" | "class-base";
+type NavTab = "home" | "user" | "user-roles" | "user-settings" | "whatsapp" | "challenge" | "class-base" | "cashback" | "scan";
 
 const NAV_ITEMS = [
   { id: "home" as const, label: "Home", icon: Home01Icon },
@@ -93,6 +96,7 @@ export function DashboardView() {
   const [bulkRole, setBulkRole] = useState("");
   const [challengeTypes, setChallengeTypes] = useState<ChallengeType[]>([]);
   const [challengeBookings, setChallengeBookings] = useState<ChallengeBooking[]>([]);
+  const [cashbackAccounts, setCashbackAccounts] = useState<CashbackAccount[]>([]);
   const [selectedChallengeTypeId, setSelectedChallengeTypeId] = useState<number | null>(null);
   const [selectedChallengeStudentId, setSelectedChallengeStudentId] = useState<number | null>(null);
   const [challengeSearch, setChallengeSearch] = useState("");
@@ -145,6 +149,9 @@ export function DashboardView() {
         const bookingsByStudent = await Promise.allSettled(initialStudents.map((student) => getBookings(student.id)));
         if (!isActive) return;
         setChallengeBookings(bookingsByStudent.flatMap((result) => result.status === "fulfilled" ? result.value : []));
+        const accounts = current.accessToken ? await getCashbackAccounts(current.accessToken) : [];
+        if (!isActive) return;
+        setCashbackAccounts(accounts);
       } catch (error) {
         if (isActive) toast.error(error instanceof Error ? error.message : "Could not load database records.");
       }
@@ -526,7 +533,7 @@ export function DashboardView() {
               const isChallengeGroup = item.id === "challenge";
               const isActive =
                 activeTab === item.id ||
-                (isChallengeGroup && activeTab === "class-base") ||
+                (isChallengeGroup && ["class-base", "cashback", "scan"].includes(activeTab)) ||
                 (isUserGroup &&
                   (activeTab === "user-roles" ||
                     activeTab === "user-settings"));
@@ -631,6 +638,12 @@ export function DashboardView() {
                         <button type="button" onClick={() => setActiveTab("class-base")} className={cn("flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors", activeTab === "class-base" ? "bg-[#E6BE98] font-semibold text-black shadow-2xs" : "text-neutral-800 hover:bg-[#EED0B4] hover:text-black")}>
                           <HugeiconsIcon icon={UserGroupIcon} size={16} strokeWidth={1.75} />
                           <span>Class Base</span>
+                        </button>
+                        <button type="button" onClick={() => setActiveTab("cashback")} className={cn("flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors", activeTab === "cashback" ? "bg-[#E6BE98] font-semibold text-black shadow-2xs" : "text-neutral-800 hover:bg-[#EED0B4] hover:text-black")}>
+                          <CircleDollarSign size={15} /><span>Cashback</span>
+                        </button>
+                        <button type="button" onClick={() => setActiveTab("scan")} className={cn("flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors", activeTab === "scan" ? "bg-[#E6BE98] font-semibold text-black shadow-2xs" : "text-neutral-800 hover:bg-[#EED0B4] hover:text-black")}>
+                          <ScanLine size={15} /><span>Scan Menu</span>
                         </button>
                       </div>
                     )}
@@ -1120,11 +1133,25 @@ export function DashboardView() {
               </section>
             )}
 
+            {(activeTab === "cashback" || activeTab === "scan") && (
+              <CashbackAdminView
+                scanOnly={activeTab === "scan"}
+                students={students}
+                bookings={challengeBookings}
+                challengeTypes={challengeTypes}
+                accounts={cashbackAccounts}
+                accessToken={session?.accessToken}
+                onAccountUpdated={(account) => setCashbackAccounts((current) => current.map((entry) => entry.studentId === account.studentId ? account : entry))}
+              />
+            )}
+
             {activeTab === "challenge" && (
               <section className="min-h-[calc(100vh-10rem)] rounded-[28px] bg-[#FFF1DF] p-4 sm:p-6 lg:p-8">
-                <div className="mb-4 flex gap-2 md:hidden">
+                <div className="mb-4 flex flex-wrap gap-2 md:hidden">
                   <button type="button" onClick={() => setActiveTab("challenge")} className="rounded-full bg-[#E88432] px-4 py-2 text-xs font-semibold text-white">Challenge Overview</button>
                   <button type="button" onClick={() => setActiveTab("class-base")} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#65452D]">Class Base</button>
+                  <button type="button" onClick={() => setActiveTab("cashback")} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#65452D]">Cashback</button>
+                  <button type="button" onClick={() => setActiveTab("scan")} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#65452D]">Scan Menu</button>
                 </div>
                 <div className="grid min-h-[calc(100vh-13rem)] gap-5 lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-6">
                   <aside className="space-y-4">
@@ -2389,7 +2416,7 @@ export function DashboardView() {
         {NAV_ITEMS.filter((item) => item.id !== "whatsapp" || session.isAdmin).map((item) => {
           const isActive =
             activeTab === item.id ||
-            (item.id === "challenge" && activeTab === "class-base") ||
+            (item.id === "challenge" && ["class-base", "cashback", "scan"].includes(activeTab)) ||
             (item.id === "user" &&
               (activeTab === "user-roles" || activeTab === "user-settings"));
           return (
