@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { QRCodeSVG } from "qrcode.react";
-import { ScanLine, CircleDollarSign } from "lucide-react";
+import { ScanLine, CircleDollarSign, MoreHorizontal } from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
@@ -91,6 +91,7 @@ export function DashboardView() {
     left: number;
   } | null>(null);
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [students, setStudents] = useState<StudentEntry[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
   const [bulkRole, setBulkRole] = useState("");
@@ -2394,64 +2395,31 @@ export function DashboardView() {
         </>
       )}
 
-      {/* Mobile Floating Sign Out Popover */}
-      {signOutOpen && (
-        <div className="fixed right-3 bottom-21 z-40 rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-150 md:hidden">
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-neutral-900 transition-colors duration-150 hover:bg-[#D14309] hover:text-white"
-          >
-            <HugeiconsIcon icon={Logout01Icon} size={18} strokeWidth={1.75} />
-            <span>Sign Out</span>
-          </button>
-        </div>
+      {/* Mobile Bottom Navigation Bar */}
+      {mobileMoreOpen && (
+        <>
+          <button type="button" aria-label="Close more menu" onClick={() => setMobileMoreOpen(false)} className="fixed inset-0 z-40 bg-black/10 md:hidden" />
+          <div role="menu" className="fixed right-4 bottom-20 z-50 max-h-[70vh] w-56 overflow-y-auto rounded-2xl border border-[#E8CFAD] bg-white p-1.5 shadow-xl md:hidden">
+            <p className="px-3 py-2 text-xs font-semibold text-[#8E6B50]">Signed in as {session.username}</p>
+            <button type="button" role="menuitem" onClick={() => { setActiveTab("user"); setUserMenuOpen(true); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><HugeiconsIcon icon={UserIcon} size={17} strokeWidth={1.75} />User</button>
+            <button type="button" role="menuitem" onClick={() => { setActiveTab("user-roles"); setUserMenuOpen(true); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><HugeiconsIcon icon={UserGroupIcon} size={17} strokeWidth={1.75} />Roles</button>
+            <button type="button" role="menuitem" onClick={() => { setActiveTab("user-settings"); setUserMenuOpen(true); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><HugeiconsIcon icon={Settings01Icon} size={17} strokeWidth={1.75} />Settings</button>
+            {session.isAdmin && <button type="button" role="menuitem" onClick={() => { setActiveTab("whatsapp"); setMobileMoreOpen(false); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-neutral-800 hover:bg-[#FFF2E0]"><HugeiconsIcon icon={WhatsappIcon} size={17} strokeWidth={1.75} />WhatsApp</button>}
+            <div className="my-1 border-t border-neutral-100" />
+            <button type="button" role="menuitem" onClick={handleSignOut} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[#A92A1D] hover:bg-red-50"><HugeiconsIcon icon={Logout01Icon} size={17} strokeWidth={1.75} />Sign Out</button>
+          </div>
+        </>
       )}
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label="Mobile navigation"
-        className={cn("fixed right-3 bottom-3 left-3 z-30 grid gap-1 rounded-2xl bg-[#F7DCC2] p-1.5 shadow-md md:hidden", session.isAdmin ? "grid-cols-5" : "grid-cols-4")}
-      >
-        {NAV_ITEMS.filter((item) => item.id !== "whatsapp" || session.isAdmin).map((item) => {
-          const isActive =
-            activeTab === item.id ||
-            (item.id === "challenge" && ["class-base", "cashback", "scan"].includes(activeTab)) ||
-            (item.id === "user" &&
-              (activeTab === "user-roles" || activeTab === "user-settings"));
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(item.id);
-                if (item.id === "challenge") setChallengeMenuOpen(true);
-                setSignOutOpen(false);
-              }}
-              className={cn(
-                "flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-medium transition-colors duration-150",
-                isActive
-                  ? "bg-[#E6BE98] font-semibold text-black"
-                  : "text-neutral-800 hover:bg-[#EED0B4]"
-              )}
-            >
-              <HugeiconsIcon icon={item.icon} size={18} strokeWidth={1.75} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => setSignOutOpen((prev) => !prev)}
-          aria-expanded={signOutOpen}
-          className={cn(
-            "flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-xs font-semibold text-black transition-colors duration-150",
-            signOutOpen ? "bg-[#E6BE98]" : "hover:bg-[#EED0B4]"
-          )}
-        >
-          <HugeiconsIcon icon={UserIcon} size={18} strokeWidth={1.75} />
-          <span className="max-w-full truncate">{session.username}</span>
+      <nav aria-label="Mobile navigation" className="fixed right-3 bottom-3 left-3 z-30 grid grid-cols-3 gap-1 rounded-2xl bg-[#F7DCC2] p-1.5 shadow-md md:hidden">
+        <button type="button" onClick={() => { setActiveTab("home"); setMobileMoreOpen(false); }} className={cn("flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-medium", activeTab === "home" ? "bg-[#E6BE98] font-semibold text-black" : "text-neutral-800 hover:bg-[#EED0B4]")}>
+          <HugeiconsIcon icon={Home01Icon} size={18} strokeWidth={1.75} /><span>Home</span>
+        </button>
+        <button type="button" onClick={() => { setActiveTab("challenge"); setChallengeMenuOpen(true); setMobileMoreOpen(false); }} className={cn("flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-medium", ["challenge", "class-base", "cashback", "scan"].includes(activeTab) ? "bg-[#E6BE98] font-semibold text-black" : "text-neutral-800 hover:bg-[#EED0B4]")}>
+          <HugeiconsIcon icon={Analytics01Icon} size={18} strokeWidth={1.75} /><span>Challenge</span>
+        </button>
+        <button type="button" onClick={() => setMobileMoreOpen((open) => !open)} aria-expanded={mobileMoreOpen} aria-haspopup="menu" className={cn("flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-xs font-medium", mobileMoreOpen ? "bg-[#E6BE98] font-semibold text-black" : "text-neutral-800 hover:bg-[#EED0B4]")}>
+          <MoreHorizontal size={19} strokeWidth={2} /><span>More</span>
         </button>
       </nav>
     </div>
