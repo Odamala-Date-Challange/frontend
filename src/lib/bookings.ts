@@ -12,6 +12,7 @@ export interface ChallengeBooking {
   paymentAmount?: number;
   paymentStatus?: "paid" | "partially_paid" | "pay_later";
   deliveryStatus?: "pending" | "delivered";
+  cashbackClaimed?: boolean;
   createdAt: string;
 }
 
@@ -135,4 +136,14 @@ export async function updateBooking(
 export async function removeBooking(id: number, studentId: number): Promise<void> {
   const query = new URLSearchParams({ studentId: String(studentId) });
   await apiRequest<{ deleted: number }>(`/api/bookings/${id}?${query}`, { method: "DELETE" });
+}
+
+export async function claimBookingCashback(
+  id: number,
+  studentId: number
+): Promise<{ booking: ChallengeBooking; account: { studentId: number; earnedAmount: number; paidAmount: number } }> {
+  return apiRequest(`/api/bookings/${id}/claim-cashback`, {
+    method: "POST",
+    body: JSON.stringify({ studentId }),
+  });
 }

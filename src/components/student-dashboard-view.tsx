@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -9,6 +9,7 @@ import type { FormEvent } from "react";
 import {
   CircleDollarSign,
   CheckCircle2,
+  ChevronsRight,
   CreditCard,
   House,
   MapPin,
@@ -42,6 +43,7 @@ import { ChallengeType, getChallengeTypes } from "@/lib/challenge-types";
 import {
   addBooking,
   ChallengeBooking,
+  claimBookingCashback,
   getBookings,
   removeBooking,
   updateBooking,
@@ -772,27 +774,30 @@ export function StudentDashboardView() {
             <section className="space-y-5">
               {(() => {
                 const getOrderCashback = (booking: ChallengeBooking) => {
-                  const base = 1;
-                  const paymentBonus =
-                    booking.paymentStatus === "paid"
-                      ? 4
-                      : booking.paymentStatus === "partially_paid"
-                        ? 3
-                        : 0;
-                  const deliveryBonus =
-                    booking.deliveryStatus === "delivered" ? 5 : 0;
-                  return {
-                    total: base + paymentBonus + deliveryBonus,
-                    base,
-                    paymentBonus,
-                    deliveryBonus,
-                  };
+                  return booking.paymentStatus === "paid" ? 10 : 5;
                 };
 
-                const totalCashback = studentCashbackBookings.reduce(
-                  (sum, booking) => sum + getOrderCashback(booking).total,
+                const claimedCashback = studentCashbackBookings.reduce(
+                  (sum, booking) => sum + (booking.cashbackClaimed ? 10 : 0),
                   0
                 );
+                const totalCashback = cashbackAccount?.earnedAmount ?? claimedCashback;
+                const withdrawnCashback = cashbackAccount?.paidAmount ?? 0;
+                const withdrawableCashback = Math.max(0, totalCashback - withdrawnCashback);
+
+                async function handleClaimCashback(bookingId: number) {
+                  if (!student) return;
+                  try {
+                    const result = await claimBookingCashback(bookingId, student.id);
+                    setBookings((current) =>
+                      current.map((item) => (item.id === result.booking.id ? result.booking : item))
+                    );
+                    setCashbackAccount(result.account);
+                    toast.success("10rs saved to your account for withdraw!");
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Could not claim cashback.");
+                  }
+                }
 
                 return (
                   <>
@@ -800,14 +805,14 @@ export function StudentDashboardView() {
                       <div>
                         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B94B19]">My Booking</p>
                         <h1 className="mt-1 text-2xl font-bold text-[#2D160C]">Cashback</h1>
-                        <p className="mt-1 text-sm text-neutral-600">Cashback earned for each Mahall order.</p>
+                        <p className="mt-1 text-sm text-neutral-600">Fill each card bar to 10rs, then swipe to save to your account for withdraw.</p>
                       </div>
-                      <div className="flex min-w-44 items-center gap-3 rounded-2xl border border-[#E8CFAD] bg-white px-4 py-3 shadow-sm">
+                      <div className="flex min-w-52 items-center gap-3 rounded-2xl border border-[#E8CFAD] bg-white px-4 py-3 shadow-sm">
                         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D14309] text-white"><CircleDollarSign size={19} /></span>
                         <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500">Total cashback</p>
-                          <p className="text-xl font-bold leading-tight text-[#2D160C]">{cashbackAccount?.earnedAmount ?? totalCashback}rs</p>
-                          <p className="mt-1 text-[11px] text-neutral-500">Paid {cashbackAccount?.paidAmount ?? 0}rs · Pending {Math.max(0, (cashbackAccount?.earnedAmount ?? totalCashback) - (cashbackAccount?.paidAmount ?? 0))}rs</p>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500">Account Balance (Withdraw)</p>
+                          <p className="text-xl font-bold leading-tight text-[#2D160C]">{withdrawableCashback}rs</p>
+                          <p className="mt-1 text-[11px] text-neutral-500">Saved {totalCashback}rs · Withdrawn {withdrawnCashback}rs</p>
                         </div>
                       </div>
                     </div>
@@ -816,56 +821,80 @@ export function StudentDashboardView() {
                       <div className="rounded-xl border border-[#F3E4CF] bg-white p-3"><QRCodeSVG value={mahallQrPayload(student.id)} size={144} level="M" includeMargin /></div>
                       <div className="text-center sm:text-left">
                         <h2 className="font-semibold text-[#2D160C]">Your Mahall cashback QR</h2>
-                        <p className="mt-1 max-w-md text-sm text-neutral-600">Show this QR to an owner or administrator to view your Mahall account and cashback payout status.</p>
-                        <p className="mt-3 text-sm font-medium text-[#8A4E24]">{(cashbackAccount?.earnedAmount ?? totalCashback) === 0 ? "No cashback earned yet" : (cashbackAccount?.earnedAmount ?? totalCashback) <= (cashbackAccount?.paidAmount ?? 0) ? "All cashback paid" : `${Math.max(0, (cashbackAccount?.earnedAmount ?? totalCashback) - (cashbackAccount?.paidAmount ?? 0))}rs cashback pending`}</p>
+                        <p className="mt-1 max-w-md text-sm text-neutral-600">Show this QR to an owner or administrator to withdraw your saved cashback balance.</p>
+                        <p className="mt-3 text-sm font-medium text-[#8A4E24]">{totalCashback === 0 ? "No cashback saved yet — reach 10rs and swipe a card" : withdrawableCashback === 0 ? "All saved cashback withdrawn" : `${withdrawableCashback}rs ready to withdraw`}</p>
                       </div>
                     </div>
 
                     {studentCashbackBookings.length ? (
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         {studentCashbackBookings.map((booking, index) => {
-                          const cb = getOrderCashback(booking);
+                          const cbTotal = getOrderCashback(booking);
                           const orderType = challengeTypes.find((type) => type.id === booking.challengeTypeId);
                           const delivered = booking.deliveryStatus === "delivered";
-                          const paymentLabel =
-                            booking.paymentStatus === "paid"
-                              ? "Paid Full"
-                              : booking.paymentStatus === "partially_paid"
-                                ? "Partially Paid"
-                                : "Unpaid";
+                          const isPaid = booking.paymentStatus === "paid";
+                          const isFull = cbTotal >= 10;
+                          const canSwipe = isFull && delivered;
+                          const isClaimed = Boolean(booking.cashbackClaimed);
 
                           return (
-                            <article key={`cashback-${booking.id}`} className="rounded-2xl border border-[#E8CFAD] bg-white p-5 shadow-sm">
-                              <div className="flex items-start justify-between gap-3">
-                                <div>
-                                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9B451C]">
-                                    Order #{index + 1} · {orderType?.name ?? "Mahall"}
-                                  </p>
-                                  <h3 className="mt-1 text-base font-bold text-[#2D160C]">
-                                    {booking.name || student.name}
-                                  </h3>
-                                  <p className="text-xs text-neutral-500">
-                                    {booking.packCount} {booking.packCount === 1 ? "pack" : "packs"}
-                                  </p>
+                            <article key={`cashback-${booking.id}`} className="flex flex-col justify-between rounded-2xl border border-[#E8CFAD] bg-white p-5 shadow-sm">
+                              <div>
+                                <div className="flex items-start justify-between gap-3">
+                                  <div>
+                                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9B451C]">
+                                      Order #{index + 1} · {orderType?.name ?? "Mahall"}
+                                    </p>
+                                    <h3 className="mt-1 text-base font-bold text-[#2D160C]">
+                                      {booking.name || student.name}
+                                    </h3>
+                                    <p className="text-xs text-neutral-500">
+                                      {booking.packCount} {booking.packCount === 1 ? "pack" : "packs"}
+                                    </p>
+                                  </div>
+                                  <span className={`rounded-xl px-3 py-1.5 text-lg font-extrabold ${isClaimed ? "bg-emerald-50 text-emerald-700" : isFull ? "bg-amber-100 text-[#D14309]" : "bg-[#FFF2E0] text-[#D14309]"}`}>
+                                    {cbTotal}/10rs
+                                  </span>
                                 </div>
-                                <span className="rounded-xl bg-[#FFF2E0] px-3 py-1.5 text-lg font-extrabold text-[#D14309]">
-                                  {cb.total}rs
-                                </span>
+
+                                <div className="mt-4 flex flex-wrap gap-2">
+                                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${isPaid ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
+                                    {isPaid ? "Paid (10rs)" : "Order Created (5rs)"}
+                                  </span>
+                                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${delivered ? "bg-emerald-50 text-emerald-700" : "bg-neutral-100 text-neutral-600"}`}>
+                                    {delivered ? "Delivered" : "Delivery Pending"}
+                                  </span>
+                                </div>
                               </div>
 
-                              <div className="mt-4 space-y-1.5 border-t border-[#F3E4CF] pt-3 text-xs">
-                                <div className="flex items-center justify-between text-neutral-600">
-                                  <span>Order fetched</span>
-                                  <span className="font-semibold text-[#2D160C]">+{cb.base}rs</span>
+                              <div className="mt-4 border-t border-[#F3E4CF] pt-3.5">
+                                <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold">
+                                  <span className={isClaimed ? "text-emerald-700" : "text-[#8A4E24]"}>
+                                    {isClaimed ? "Saved to Account" : canSwipe ? "Ready to Swipe" : isFull ? "Waiting for Delivery" : `Progress (${cbTotal}/10rs)`}
+                                  </span>
+                                  <span className="text-neutral-500">{Math.min(100, cbTotal * 10)}%</span>
                                 </div>
-                                <div className="flex items-center justify-between text-neutral-600">
-                                  <span>Payment ({paymentLabel})</span>
-                                  <span className="font-semibold text-[#2D160C]">+{cb.paymentBonus}rs</span>
+                                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F6EBDC]">
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-300 ${isClaimed ? "bg-emerald-500" : isFull ? "bg-gradient-to-r from-[#D14309] to-[#F59E0B]" : "bg-[#D14309]"}`}
+                                    style={{ width: `${Math.min(100, cbTotal * 10)}%` }}
+                                  />
                                 </div>
-                                <div className="flex items-center justify-between text-neutral-600">
-                                  <span>Delivery ({delivered ? "Delivered" : "Pending"})</span>
-                                  <span className="font-semibold text-[#2D160C]">+{cb.deliveryBonus}rs</span>
-                                </div>
+
+                                {isClaimed ? (
+                                  <div className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-700">
+                                    <CheckCircle2 size={16} />
+                                    <span>10rs Saved to Account for Withdraw</span>
+                                  </div>
+                                ) : canSwipe ? (
+                                  <div className="mt-3">
+                                    <SwipeToClaimBar onClaim={() => handleClaimCashback(booking.id)} />
+                                  </div>
+                                ) : (
+                                  <p className="mt-2.5 text-center text-[11px] text-neutral-500">
+                                    {isFull ? "Swipe unlocks after order is delivered" : "Pay full to reach 10rs (money unlocks after delivery)"}
+                                  </p>
+                                )}
                               </div>
                             </article>
                           );
@@ -973,6 +1002,80 @@ function QuotaStat({
       <p className="text-xs font-medium">{label}</p>
       <p className="mt-2 text-3xl font-bold text-black">{value}</p>
       <p className="mt-1 text-xs text-neutral-600">{detail}</p>
+    </div>
+  );
+}
+
+function SwipeToClaimBar({ onClaim }: { onClaim: () => Promise<void> }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [claiming, setClaiming] = useState(false);
+
+  const updateFromClientX = (clientX: number) => {
+    const track = trackRef.current;
+    if (!track) return 0;
+    const rect = track.getBoundingClientRect();
+    const knobWidth = 40;
+    const maxDistance = Math.max(1, rect.width - knobWidth - 8);
+    const offset = Math.max(0, Math.min(maxDistance, clientX - rect.left - 4 - knobWidth / 2));
+    const ratio = offset / maxDistance;
+    setProgress(ratio);
+    return ratio;
+  };
+
+  const finishDrag = async (ratio: number) => {
+    setDragging(false);
+    if (ratio >= 0.8 && !claiming) {
+      setProgress(1);
+      setClaiming(true);
+      await onClaim();
+      setClaiming(false);
+      setProgress(0);
+      return;
+    }
+    setProgress(0);
+  };
+
+  return (
+    <div
+      ref={trackRef}
+      onPointerDown={(event) => {
+        if (claiming) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setDragging(true);
+        updateFromClientX(event.clientX);
+      }}
+      onPointerMove={(event) => {
+        if (!dragging || claiming) return;
+        updateFromClientX(event.clientX);
+      }}
+      onPointerUp={(event) => {
+        if (!dragging) return;
+        const ratio = updateFromClientX(event.clientX);
+        void finishDrag(ratio);
+      }}
+      onPointerCancel={() => {
+        setDragging(false);
+        setProgress(0);
+      }}
+      className="relative flex h-12 select-none touch-none items-center overflow-hidden rounded-full bg-gradient-to-r from-[#FFF0D9] to-[#FCE2C2] p-1 ring-1 ring-[#E8CFAD]"
+    >
+      <div
+        className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#D14309] to-[#F59E0B] transition-[width] duration-75"
+        style={{ width: `${Math.round(progress * 100)}%`, opacity: 0.22 + progress * 0.5 }}
+      />
+      <div
+        className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#D14309] text-white shadow-md transition-transform duration-75"
+        style={{
+          transform: `translateX(${trackRef.current ? Math.round(progress * Math.max(0, trackRef.current.clientWidth - 48)) : 0}px)`,
+        }}
+      >
+        <ChevronsRight size={18} />
+      </div>
+      <span className="pointer-events-none absolute inset-0 flex items-center justify-center pl-8 text-xs font-bold text-[#7D3214]">
+        {claiming ? "Saving 10rs..." : "Swipe to save 10rs"}
+      </span>
     </div>
   );
 }

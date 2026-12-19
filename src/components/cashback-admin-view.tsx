@@ -113,8 +113,8 @@ export function CashbackAdminView({ scanOnly = false, students, bookings, challe
   const mahallStudents = students.filter((student) => (student.roles ?? []).some((role) => role.trim().toLowerCase().startsWith("mahall")));
   const selectedStudent = students.find((student) => student.id === scannedId);
   const earnedFor = (studentId: number) => bookings
-    .filter((booking) => booking.studentId === studentId && mahallTypeIds.has(booking.challengeTypeId))
-    .reduce((sum, booking) => sum + 1 + (booking.paymentStatus === "paid" ? 4 : booking.paymentStatus === "partially_paid" ? 3 : 0) + (booking.deliveryStatus === "delivered" ? 5 : 0), 0);
+    .filter((booking) => booking.studentId === studentId && mahallTypeIds.has(booking.challengeTypeId) && booking.cashbackClaimed)
+    .reduce((sum) => sum + 10, 0);
   const savedSelectedAccount = accounts.find((account) => account.studentId === scannedId);
   const selectedAccount = savedSelectedAccount ? { ...savedSelectedAccount, earnedAmount: earnedFor(savedSelectedAccount.studentId) } : undefined;
   const selectedBookings = bookings.filter((booking) => booking.studentId === scannedId && mahallTypeIds.has(booking.challengeTypeId));

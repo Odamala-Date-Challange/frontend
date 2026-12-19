@@ -1214,18 +1214,8 @@ export function DashboardView() {
 
                   <div className="min-h-[520px] rounded-[24px] border-4 border-white/90 bg-[#FFF3E4] p-4 sm:p-6 lg:p-7">
                     {selectedChallengeStudentId !== null ? (() => {
-                      const getBookingCashback = (booking: ChallengeBooking) => {
-                        const base = 1;
-                        const paymentBonus =
-                          booking.paymentStatus === "paid"
-                            ? 4
-                            : booking.paymentStatus === "partially_paid"
-                              ? 3
-                              : 0;
-                        const deliveryBonus =
-                          booking.deliveryStatus === "delivered" ? 5 : 0;
-                        return base + paymentBonus + deliveryBonus;
-                      };
+                      const getBookingCashback = (booking: ChallengeBooking) =>
+                        booking.paymentStatus === "paid" ? 10 : 5;
                       const isMahallChallenge =
                         selectedChallengeType?.name
                           .trim()
