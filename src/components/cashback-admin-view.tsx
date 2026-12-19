@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import jsQR from "jsqr";
 import { QrCode, ScanLine, CircleDollarSign } from "lucide-react";
 import { CashbackAccount, mahallQrPayload, updateCashbackPaid } from "@/lib/cashback";
 import { ChallengeBooking } from "@/lib/bookings";
@@ -19,18 +20,22 @@ type Props = {
   onAccountUpdated: (account: CashbackAccount) => void;
 };
 
-type ScannerDetector = {
-  detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>;
-};
-
 export function CashbackAdminView({ scanOnly = false, students, bookings, challengeTypes, accounts, accessToken = "", onAccountUpdated }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [streamReady, setStreamReady] = useState(false);
+  const [cameraSeed, setCameraSeed] = useState(0);
   const [scanValue, setScanValue] = useState("");
   const [scannedId, setScannedId] = useState<number | null>(null);
   const [savingId, setSavingId] = useState<number | null>(null);
   const [amounts, setAmounts] = useState<Record<number, string>>({});
   const [cameraMessage, setCameraMessage] = useState("Starting camera scanner…");
+
+  const startScanner = useCallback(() => {
+    setStreamReady(false);
+    setCameraMessage("Starting camera scanner…");
+    setCameraSeed((seed) => seed + 1);
+  }, []);
 
   useEffect(() => {
     if (!scanOnly) return;
@@ -38,42 +43,63 @@ export function CashbackAdminView({ scanOnly = false, students, bookings, challe
     let stream: MediaStream | undefined;
     let timer: number | undefined;
     void (async () => {
-      const Detector = (window as Window & { BarcodeDetector?: new (options: { formats: string[] }) => ScannerDetector }).BarcodeDetector;
-      if (!Detector) {
-        setCameraMessage("This browser cannot scan QR codes directly. Enter the QR text below, or open this page in Chrome on a phone.");
-        return;
-      }
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraMessage("Camera access is unavailable. Enter the QR text below.");
+        setCameraMessage("Camera access requires HTTPS or a supported browser. Enter the QR text below.");
         return;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
         const video = videoRef.current;
-        if (cancelled || !video) { stream.getTracks().forEach((track) => track.stop()); return; }
+        if (cancelled || !video) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
         video.srcObject = stream;
         await video.play();
         setStreamReady(true);
         setCameraMessage("Point the camera at a Mahall cashback QR.");
-        const detector = new Detector({ formats: ["qr_code"] });
-        const scan = async () => {
+
+        if (!canvasRef.current) {
+          canvasRef.current = document.createElement("canvas");
+        }
+        const canvas = canvasRef.current;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+
+        const scan = () => {
           const currentVideo = videoRef.current;
           if (cancelled || !currentVideo) return;
-          try {
-            const codes = await detector.detect(currentVideo);
-            const match = codes.find((code) => /^SFADC-MAHALL:\d+$/.test(code.rawValue));
-            if (match) {
-              setScanValue(match.rawValue);
-              setScannedId(Number(match.rawValue.split(":")[1]));
-              setCameraMessage("Mahall QR scanned successfully.");
-              return;
+
+          if (context && currentVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && currentVideo.videoWidth > 0 && currentVideo.videoHeight > 0) {
+            if (canvas.width !== currentVideo.videoWidth || canvas.height !== currentVideo.videoHeight) {
+              canvas.width = currentVideo.videoWidth;
+              canvas.height = currentVideo.videoHeight;
             }
-          } catch { /* Wait for the next camera frame. */ }
-          timer = window.setTimeout(() => void scan(), 250);
+            context.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
+            const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+            const code = jsQR(imageData.data, imageData.width, imageData.height, {
+              inversionAttempts: "dontInvert",
+            });
+            const raw = code?.data?.trim() ?? "";
+            const match = raw.match(/^SFADC-MAHALL:(\d+)$/i);
+            if (match) {
+              const normalized = `SFADC-MAHALL:${match[1]}`;
+              setScanValue(normalized);
+              setScannedId(Number(match[1]));
+              setCameraMessage("Mahall QR scanned successfully.");
+            }
+          }
+          timer = window.setTimeout(scan, 180);
         };
-        void scan();
+        scan();
       } catch {
-        setCameraMessage("Camera permission was denied or no camera was found. Enter the QR text below.");
+        setCameraMessage("Camera permission was denied or no camera was found. Allow camera access or enter the QR text below.");
       }
     })();
     return () => {
@@ -81,7 +107,7 @@ export function CashbackAdminView({ scanOnly = false, students, bookings, challe
       if (timer) window.clearTimeout(timer);
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, [scanOnly]);
+  }, [scanOnly, cameraSeed]);
 
   const mahallTypeIds = new Set(challengeTypes.filter((type) => type.name.trim().toLowerCase().startsWith("mahall")).map((type) => type.id));
   const mahallStudents = students.filter((student) => (student.roles ?? []).some((role) => role.trim().toLowerCase().startsWith("mahall")));
@@ -129,8 +155,8 @@ export function CashbackAdminView({ scanOnly = false, students, bookings, challe
 
     {scanOnly ? <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.8fr)]">
       <div className="rounded-2xl border border-[#F0D9C3] bg-white p-4 sm:p-5">
-        <video ref={videoRef} muted playsInline className={`aspect-video w-full rounded-xl bg-neutral-950 object-cover ${streamReady ? "" : "hidden"}`} />
-        {!streamReady && <div className="flex aspect-video items-center justify-center rounded-xl bg-[#FFF8EF] text-center text-sm text-[#8E6B50]"><div><ScanLine className="mx-auto mb-2" size={28} />{cameraMessage}</div></div>}
+        <video ref={videoRef} autoPlay muted playsInline className={`aspect-video w-full rounded-xl bg-neutral-950 object-cover ${streamReady ? "" : "hidden"}`} />
+        {!streamReady && <div className="flex aspect-video items-center justify-center rounded-xl bg-[#FFF8EF] p-4 text-center text-sm text-[#8E6B50]"><div><ScanLine className="mx-auto mb-2" size={28} /><p>{cameraMessage}</p><Button type="button" variant="outline" size="sm" onClick={startScanner} className="mt-3 rounded-xl border-[#E8CDB3] bg-white text-xs text-[#65452D]">Retry Camera</Button></div></div>}
         {streamReady && <p className="mt-2 text-xs text-[#8E6B50]">{cameraMessage}</p>}
         <div className="mt-4 flex gap-2">
           <input value={scanValue} onChange={(event) => setScanValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") openAccount(scanValue); }} placeholder="SFADC-MAHALL:123" aria-label="Mahall QR code text" className="h-10 min-w-0 flex-1 rounded-xl border border-[#E8CDB3] px-3 text-sm" />
