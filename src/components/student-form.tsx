@@ -81,7 +81,7 @@ export function StudentForm() {
           <CardContent className="px-4 sm:px-6">
             <div className="relative mb-4 aspect-[5/2] w-full overflow-hidden rounded-xl">
               <Image
-                src="/Image/date_04.jpg"
+                src="/Image/mobile_banner.jpg"
                 alt="Sheikh Fareed Auliya Da'wa College, Odamala"
                 fill
                 priority
