@@ -169,20 +169,12 @@ export function StudentDashboardView() {
       return;
     }
 
-    const bookedPacks = bookings
-      .filter(
-        (booking) =>
-          booking.studentId === student.id &&
-          booking.challengeTypeId === activeChallengeType.id
-      )
-      .reduce((total, booking) => total + booking.packCount, 0);
     const editingBooking = editingBookingId === null
       ? undefined
       : bookings.find((booking) => booking.id === editingBookingId);
-    const remainingPacks = Math.max(0, 10 - bookedPacks + (editingBooking?.packCount ?? 0));
 
-    if (!Number.isInteger(count) || count < 1 || count > remainingPacks) {
-      toast.error(`Enter a number from 1 to ${remainingPacks}.`);
+    if (!Number.isInteger(count) || count < 1) {
+      toast.error("Enter a pack count of 1 or more.");
       return;
     }
 
@@ -313,9 +305,6 @@ export function StudentDashboardView() {
         booking.challengeTypeId === activeChallengeType?.id
     )
     .reduce((total, booking) => total + booking.packCount, 0);
-  const remainingPacks = Math.max(0, 10 - bookedPacks);
-  const editingBooking = bookings.find((booking) => booking.id === editingBookingId);
-  const bookingFormPackLimit = Math.max(0, remainingPacks + (editingBooking?.packCount ?? 0));
   const activeBookings = bookings.filter(
     (booking) =>
       booking.studentId === student.id &&
@@ -433,7 +422,7 @@ export function StudentDashboardView() {
             </div>
             <section className="space-y-4 rounded-2xl border border-neutral-100 bg-[#FCFAF7] p-4 sm:p-5">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <QuotaStat label="Packs" value="10" detail={`${activeChallengeType?.name ?? "Challenge"} quota`} className="bg-[#FCEBD8] text-[#9B451C]" />
+                <QuotaStat label="Packs" value={isMahallQuota ? "Any" : "15"} detail={isMahallQuota ? "Mahallu quota (no limit)" : "15 required · can add more"} className="bg-[#FCEBD8] text-[#9B451C]" />
                 <QuotaStat label="Booked" value={String(bookedPacks)} detail="packs booked" className="bg-[#FBE7B8] text-[#8A5A10]" />
                 <QuotaStat label="Delivered" value="0" detail="confirmed delivery" className="bg-[#FADBD2] text-[#A43B22]" />
                 <QuotaStat label="Collected Fund" value={`₹${collectedFund.toLocaleString("en-IN")}`} detail="₹500 per pack" className="bg-[#F8DEC6] text-[#9B451C]" />
@@ -470,7 +459,7 @@ export function StudentDashboardView() {
                 <p className="mt-1 text-sm text-neutral-600">Create orders and manage your {activeChallengeType?.name ?? "challenge"} bookings.</p>
               </div>
               {activeNav === "booking" && !bookingFormOpen && (
-                <Button type="button" onClick={() => { resetBookingForm(); setEditingBookingId(null); setBookingFormOpen(true); }} disabled={remainingPacks === 0} className="gap-2 rounded-xl bg-[#F28C00] text-black hover:bg-[#E27F00]">
+                <Button type="button" onClick={() => { resetBookingForm(); setEditingBookingId(null); setBookingFormOpen(true); }} className="gap-2 rounded-xl bg-[#F28C00] text-black hover:bg-[#E27F00]">
                   <HugeiconsIcon icon={Add01Icon} size={18} strokeWidth={1.75} /> Add Item
                 </Button>
               )}
@@ -534,8 +523,8 @@ export function StudentDashboardView() {
                       <Input id="booking-whatsapp" type="tel" inputMode="tel" autoComplete="tel" required disabled={whatsappSameAsPhone} value={bookingWhatsapp} onChange={(event) => setBookingWhatsapp(event.target.value)} placeholder="Enter WhatsApp number" className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309] disabled:bg-neutral-100" />
                     </div>
                     <div className="space-y-1.5">
-                      <label htmlFor="booking-packs" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><Package size={14} className="text-[#C1431C]" /> Order Count (up to {bookingFormPackLimit} packs)</label>
-                      <Input id="booking-packs" type="number" min={1} max={bookingFormPackLimit} step={1} required value={packCount} onChange={(event) => setPackCount(event.target.value)} className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
+                      <label htmlFor="booking-packs" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><Package size={14} className="text-[#C1431C]" /> Order Count</label>
+                      <Input id="booking-packs" type="number" min={1} step={1} required value={packCount} onChange={(event) => setPackCount(event.target.value)} className="h-11 rounded-xl border-[#E4D6C8] bg-[#FFFEFC] focus-visible:ring-[#D14309]" />
                     </div>
                     <div className="space-y-1.5">
                       <label htmlFor="booking-payment-status" className="flex items-center gap-1.5 text-sm font-semibold text-[#48200F]"><CreditCard size={14} className="text-[#C1431C]" /> Payment</label>
@@ -553,7 +542,7 @@ export function StudentDashboardView() {
                       </div>
                     )}
                     <div className="flex flex-wrap items-center gap-2 border-t border-[#E8CFAD]/60 pt-4 sm:col-span-2">
-                      <Button type="submit" disabled={bookingFormPackLimit === 0} className="h-10 w-[190px] justify-between gap-3 rounded-xl bg-gradient-to-r from-[#D14309] to-[#B83906] px-5 text-sm text-white shadow-sm hover:brightness-105">
+                      <Button type="submit" className="h-10 w-[190px] justify-between gap-3 rounded-xl bg-gradient-to-r from-[#D14309] to-[#B83906] px-5 text-sm text-white shadow-sm hover:brightness-105">
                         <span>{editingBookingId === null ? "Submit Booking" : "Update Booking"}</span>
                         <CheckCircle2 size={18} strokeWidth={1.8} aria-hidden="true" />
                       </Button>
