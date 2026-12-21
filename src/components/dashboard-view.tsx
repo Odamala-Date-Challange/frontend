@@ -120,8 +120,8 @@ export function DashboardView() {
   const [whatsappLoading, setWhatsappLoading] = useState(false);
   const [whatsappTemplateEvent, setWhatsappTemplateEvent] = useState<WhatsappTemplateEvent>("booking");
   const [whatsappTemplates, setWhatsappTemplates] = useState<Record<WhatsappTemplateEvent, WhatsappTemplate>>({
-    booking: { imageUrl: "", message: "", updatedAt: null },
-    payment_receipt: { imageUrl: "", message: "", updatedAt: null },
+    booking: { imageUrl: "", message: "", packTemplates: [], updatedAt: null },
+    payment_receipt: { imageUrl: "", message: "", packTemplates: [], updatedAt: null },
   });
   const activeWhatsappTemplate = whatsappTemplates[whatsappTemplateEvent];
   const [whatsappTemplateSaving, setWhatsappTemplateSaving] = useState(false);
@@ -311,6 +311,15 @@ export function DashboardView() {
       const saved = await saveWhatsappTemplate({
         imageUrl: activeWhatsappTemplate.imageUrl.trim(),
         message: activeWhatsappTemplate.message.trim(),
+        ...(whatsappTemplateEvent === "payment_receipt"
+          ? {
+              packTemplates: (activeWhatsappTemplate.packTemplates ?? []).map((entry) => ({
+                packCount: entry.packCount,
+                imageUrl: entry.imageUrl.trim(),
+                message: entry.message.trim(),
+              })),
+            }
+          : {}),
       }, whatsappTemplateEvent);
       setWhatsappTemplates((current) => ({ ...current, [whatsappTemplateEvent]: saved }));
       toast.success("WhatsApp message template saved.");
@@ -2268,6 +2277,160 @@ export function DashboardView() {
                           </div>
                         </div>
                       </div>
+
+                      {whatsappTemplateEvent === "payment_receipt" && (
+                        <div className="space-y-3 rounded-2xl border border-[#F0D9C3] bg-[#FFFDF9] p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h4 className="text-sm font-bold text-black">
+                                Pack-Specific Images &amp; Messages
+                              </h4>
+                              <p className="text-xs text-neutral-600">
+                                Add different images and messages per pack count (e.g. 1 pack, 2 packs). Falls back to the default message above if not listed.
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                const currentList = activeWhatsappTemplate.packTemplates ?? [];
+                                const maxPack = currentList.reduce((max, item) => Math.max(max, item.packCount), 0);
+                                setWhatsappTemplates((current) => ({
+                                  ...current,
+                                  payment_receipt: {
+                                    ...current.payment_receipt,
+                                    packTemplates: [
+                                      ...currentList,
+                                      { packCount: maxPack + 1, imageUrl: "", message: "" },
+                                    ],
+                                  },
+                                }));
+                              }}
+                              className="h-9 gap-1.5 rounded-xl border-[#E8CDB3] bg-white text-xs font-semibold text-[#D14309] hover:bg-[#FFF3E3]"
+                            >
+                              <HugeiconsIcon icon={Add01Icon} size={14} strokeWidth={2} />
+                              <span>Add Pack Entry</span>
+                            </Button>
+                          </div>
+
+                          {(activeWhatsappTemplate.packTemplates ?? []).length > 0 ? (
+                            <div className="space-y-3">
+                              {(activeWhatsappTemplate.packTemplates ?? []).map((entry, idx) => (
+                                <div
+                                  key={`pack-template-${idx}`}
+                                  className="grid gap-3 rounded-xl border border-neutral-200 bg-white p-3.5 md:grid-cols-[110px_1fr_1fr_auto] md:items-start"
+                                >
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-semibold text-neutral-600">
+                                      Pack Count
+                                    </label>
+                                    <Input
+                                      type="number"
+                                      min={1}
+                                      step={1}
+                                      required
+                                      value={entry.packCount}
+                                      onChange={(event) => {
+                                        const nextCount = Math.max(1, Number(event.target.value) || 1);
+                                        setWhatsappTemplates((current) => ({
+                                          ...current,
+                                          payment_receipt: {
+                                            ...current.payment_receipt,
+                                            packTemplates: (current.payment_receipt.packTemplates ?? []).map((item, i) =>
+                                              i === idx ? { ...item, packCount: nextCount } : item
+                                            ),
+                                          },
+                                        }));
+                                      }}
+                                      className="h-10 rounded-xl border-neutral-200 text-sm font-semibold"
+                                    />
+                                  </div>
+
+                                  <div className="space-y-1.5">
+                                    <label className="text-[11px] font-semibold text-neutral-600">
+                                      Image Link
+                                    </label>
+                                    <Input
+                                      type="url"
+                                      value={entry.imageUrl}
+                                      onChange={(event) => {
+                                        const nextUrl = event.target.value;
+                                        setWhatsappTemplates((current) => ({
+                                          ...current,
+                                          payment_receipt: {
+                                            ...current.payment_receipt,
+                                            packTemplates: (current.payment_receipt.packTemplates ?? []).map((item, i) =>
+                                              i === idx ? { ...item, imageUrl: nextUrl } : item
+                                            ),
+                                          },
+                                        }));
+                                      }}
+                                      placeholder="https://..."
+                                      className="h-10 rounded-xl border-neutral-200 text-sm"
+                                    />
+                                    {entry.imageUrl.trim() && (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img
+                                        src={entry.imageUrl.trim()}
+                                        alt={`Pack ${entry.packCount} preview`}
+                                        className="h-20 w-auto rounded-lg border border-neutral-100 object-contain"
+                                      />
+                                    )}
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-semibold text-neutral-600">
+                                      Message
+                                    </label>
+                                    <textarea
+                                      rows={3}
+                                      value={entry.message}
+                                      onChange={(event) => {
+                                        const nextMessage = event.target.value;
+                                        setWhatsappTemplates((current) => ({
+                                          ...current,
+                                          payment_receipt: {
+                                            ...current.payment_receipt,
+                                            packTemplates: (current.payment_receipt.packTemplates ?? []).map((item, i) =>
+                                              i === idx ? { ...item, message: nextMessage } : item
+                                            ),
+                                          },
+                                        }));
+                                      }}
+                                      placeholder={`Message for ${entry.packCount} pack${entry.packCount === 1 ? "" : "s"}...`}
+                                      className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-sm text-black placeholder:text-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D14309]"
+                                    />
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove pack ${entry.packCount} entry`}
+                                    onClick={() => {
+                                      setWhatsappTemplates((current) => ({
+                                        ...current,
+                                        payment_receipt: {
+                                          ...current.payment_receipt,
+                                          packTemplates: (current.payment_receipt.packTemplates ?? []).filter(
+                                            (_, i) => i !== idx
+                                          ),
+                                        },
+                                      }));
+                                    }}
+                                    className="mt-5 inline-flex h-10 w-10 items-center justify-center rounded-xl text-neutral-500 transition-colors hover:bg-red-50 hover:text-red-600"
+                                  >
+                                    <HugeiconsIcon icon={Delete02Icon} size={17} strokeWidth={1.75} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="rounded-xl border border-dashed border-[#E8CDB3] bg-white/70 px-4 py-4 text-center text-xs text-neutral-500">
+                              No pack-specific entries yet. Click &ldquo;Add Pack Entry&rdquo; to set different images &amp; messages for 1 pack, 2 packs, etc.
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
                         <Button

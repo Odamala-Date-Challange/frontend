@@ -9,9 +9,16 @@ export interface WhatsappStatusResponse {
   lastError: string | null;
 }
 
+export interface WhatsappPackTemplate {
+  packCount: number;
+  imageUrl: string;
+  message: string;
+}
+
 export interface WhatsappTemplate {
   imageUrl: string;
   message: string;
+  packTemplates?: WhatsappPackTemplate[];
   updatedAt: string | null;
 }
 export type WhatsappTemplateEvent = "booking" | "payment_receipt";
@@ -69,6 +76,7 @@ export async function getWhatsappTemplate(event: WhatsappTemplateEvent = "bookin
 export async function saveWhatsappTemplate(input: {
   imageUrl: string;
   message: string;
+  packTemplates?: WhatsappPackTemplate[];
 }, event: WhatsappTemplateEvent = "booking"): Promise<WhatsappTemplate> {
   const data = await apiRequest<{ template: WhatsappTemplate }>(`/api/whatsapp/templates/${event}`, {
     method: "PUT",
