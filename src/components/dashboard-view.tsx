@@ -421,7 +421,7 @@ export function DashboardView() {
   const selectedPackCount = selectedChallengeBookings.reduce((sum, booking) => sum + booking.packCount, 0);
   const selectedDeliveredCount = selectedChallengeBookings.filter((booking) => booking.deliveryStatus === "delivered").length;
   const selectedCollectedAmount = selectedChallengeBookings.reduce((sum, booking) => {
-    if (booking.paymentStatus === "paid") return sum + booking.packCount * 500;
+    if (booking.paymentStatus === "paid") return sum + booking.packCount * 600;
     if (booking.paymentStatus === "partially_paid") return sum + (booking.paymentAmount ?? 0);
     return sum;
   }, 0);
@@ -433,7 +433,7 @@ export function DashboardView() {
   const challengeTypeNameById = new Map(challengeTypes.map((type) => [type.id, type.name.trim().toLowerCase()]));
   const getBookingIncome = (booking: ChallengeBooking) =>
     booking.paymentStatus === "paid"
-      ? booking.packCount * 500
+      ? booking.packCount * 600
       : booking.paymentStatus === "partially_paid"
         ? booking.paymentAmount ?? 0
         : 0;
@@ -1067,7 +1067,7 @@ export function DashboardView() {
                           const initials = student.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
                           const orders = challengeBookings.filter((booking) => booking.studentId === student.id);
                           const packs = orders.reduce((sum, booking) => sum + booking.packCount, 0);
-                          const collected = orders.reduce((sum, booking) => sum + (booking.paymentStatus === "paid" ? booking.packCount * 500 : booking.paymentStatus === "partially_paid" ? booking.paymentAmount ?? 0 : 0), 0);
+                          const collected = orders.reduce((sum, booking) => sum + (booking.paymentStatus === "paid" ? booking.packCount * 600 : booking.paymentStatus === "partially_paid" ? booking.paymentAmount ?? 0 : 0), 0);
                           const paidOrders = orders.filter((booking) => booking.paymentStatus === "paid").length;
                           const partialOrders = orders.filter((booking) => booking.paymentStatus === "partially_paid").length;
                           const dueOrders = orders.filter((booking) => booking.paymentStatus !== "paid" && booking.paymentStatus !== "partially_paid").length;
@@ -1114,7 +1114,7 @@ export function DashboardView() {
                               const orders = challengeBookings.filter((booking) => booking.studentId === student.id && classBaseMatchingTypeIds.has(booking.challengeTypeId));
                               const matchingRoles = (student.roles ?? []).filter((role) => role.trim().toLowerCase().startsWith(classBaseQuota));
                               const packs = orders.reduce((sum, booking) => sum + booking.packCount, 0);
-                              const collected = orders.reduce((sum, booking) => sum + (booking.paymentStatus === "paid" ? booking.packCount * 500 : booking.paymentStatus === "partially_paid" ? booking.paymentAmount ?? 0 : 0), 0);
+                              const collected = orders.reduce((sum, booking) => sum + (booking.paymentStatus === "paid" ? booking.packCount * 600 : booking.paymentStatus === "partially_paid" ? booking.paymentAmount ?? 0 : 0), 0);
                               const paidOrders = orders.filter((booking) => booking.paymentStatus === "paid").length;
                               const partialOrders = orders.filter((booking) => booking.paymentStatus === "partially_paid").length;
                               const dueOrders = orders.filter((booking) => booking.paymentStatus !== "paid" && booking.paymentStatus !== "partially_paid").length;

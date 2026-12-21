@@ -311,7 +311,7 @@ export function StudentDashboardView() {
       booking.challengeTypeId === activeChallengeType?.id
   );
   const collectedFund = activeBookings.reduce((total, booking) => {
-    if (booking.paymentStatus === "paid") return total + booking.packCount * 500;
+    if (booking.paymentStatus === "paid") return total + booking.packCount * 600;
     if (booking.paymentStatus === "partially_paid") return total + (booking.paymentAmount ?? 0);
     return total;
   }, 0);
@@ -425,7 +425,7 @@ export function StudentDashboardView() {
                 <QuotaStat label="Packs" value={isMahallQuota ? "Any" : "15"} detail={isMahallQuota ? "Mahallu quota (no limit)" : "15 required · can add more"} className="bg-[#FCEBD8] text-[#9B451C]" />
                 <QuotaStat label="Booked" value={String(bookedPacks)} detail="packs booked" className="bg-[#FBE7B8] text-[#8A5A10]" />
                 <QuotaStat label="Delivered" value="0" detail="confirmed delivery" className="bg-[#FADBD2] text-[#A43B22]" />
-                <QuotaStat label="Collected Fund" value={`₹${collectedFund.toLocaleString("en-IN")}`} detail="₹500 per pack" className="bg-[#F8DEC6] text-[#9B451C]" />
+                <QuotaStat label="Collected Fund" value={`₹${collectedFund.toLocaleString("en-IN")}`} detail="₹600 per pack" className="bg-[#F8DEC6] text-[#9B451C]" />
               </div>
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card className="rounded-2xl border-neutral-200 bg-white shadow-xs">
