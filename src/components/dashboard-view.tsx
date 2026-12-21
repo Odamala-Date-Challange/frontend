@@ -56,11 +56,14 @@ import { ChallengeBooking, getBookings } from "@/lib/bookings";
 import { addOwner, deleteOwner, getOwners, OwnerAccount } from "@/lib/owners";
 import {
   connectWhatsapp,
+  getPendingWhatsappMessages,
   getWhatsappStatus,
   getWhatsappTemplate,
   saveWhatsappTemplate,
+  sendPendingWhatsappMessages,
   sendWhatsappMessage,
   stopWhatsappConnection,
+  WhatsappPendingSummary,
   WhatsappStatusResponse,
   WhatsappTemplate,
   WhatsappTemplateEvent,
@@ -127,6 +130,9 @@ export function DashboardView() {
   const [whatsappTemplateSaving, setWhatsappTemplateSaving] = useState(false);
   const [whatsappTestPhone, setWhatsappTestPhone] = useState("");
   const [whatsappSendingTest, setWhatsappSendingTest] = useState(false);
+  const [whatsappPending, setWhatsappPending] = useState<WhatsappPendingSummary | null>(null);
+  const [whatsappScanning, setWhatsappScanning] = useState(false);
+  const [whatsappSendingAll, setWhatsappSendingAll] = useState(false);
 
   useEffect(() => {
     let isActive = true;
@@ -351,6 +357,53 @@ export function DashboardView() {
     }
   }
 
+  async function handleScanPendingWhatsapp() {
+    setWhatsappScanning(true);
+    try {
+      const summary = await getPendingWhatsappMessages();
+      setWhatsappPending(summary);
+      toast.success(
+        summary.totalPending === 0
+          ? "No unsent WhatsApp messages found."
+          : `Found ${summary.totalPending} unsent message${summary.totalPending === 1 ? "" : "s"} across ${summary.items.length} number${summary.items.length === 1 ? "" : "s"}.`
+      );
+      return summary;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not scan pending messages.");
+      return null;
+    } finally {
+      setWhatsappScanning(false);
+    }
+  }
+
+  async function handleSendAllPendingWhatsapp() {
+    setWhatsappSendingAll(true);
+    try {
+      const scanned = await getPendingWhatsappMessages();
+      setWhatsappPending(scanned);
+      if (scanned.totalPending === 0) {
+        toast("All WhatsApp messages are already sent.");
+        return;
+      }
+      if (whatsappStatus.status !== "connected") {
+        toast.error(`Found ${scanned.totalPending} unsent message(s), but WhatsApp is not connected yet. Scan the QR code first.`);
+        return;
+      }
+      const result = await sendPendingWhatsappMessages();
+      const remaining = await getPendingWhatsappMessages();
+      setWhatsappPending(remaining);
+      if (result.failedCount > 0) {
+        toast.error(`Sent ${result.sentCount} message(s), ${result.failedCount} failed.`);
+      } else {
+        toast.success(`Sent ${result.sentCount} pending WhatsApp message(s)!`);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not send pending WhatsApp messages.");
+    } finally {
+      setWhatsappSendingAll(false);
+    }
+  }
+
   async function handleDeleteStudent(id: number) {
     try {
       const updated = await removeStudent(id);
@@ -514,7 +567,7 @@ export function DashboardView() {
             alt="Sheikh Fareed Auliya Da'wa College, Odamala"
             fill
             priority
-            sizes="100vw"
+            sizes="(max-width: 767px) calc(100vw - 24px), 1px"
             className="object-cover object-center"
           />
         </div>
@@ -2478,6 +2531,98 @@ export function DashboardView() {
                           {whatsappSendingTest ? "Sending..." : "Send Test"}
                         </Button>
                       </form>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-2xl border-neutral-200 bg-white shadow-xs">
+                  <CardHeader className="pb-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <CardTitle className="text-lg font-bold text-black">
+                          Unsent WhatsApp Messages
+                        </CardTitle>
+                        <CardDescription className="text-sm text-neutral-600">
+                          Scan for bookings or paid orders whose WhatsApp message was not sent while disconnected, then send them all.
+                        </CardDescription>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={whatsappScanning || whatsappSendingAll}
+                          onClick={() => void handleScanPendingWhatsapp()}
+                          className="h-10 gap-2 rounded-xl border-neutral-200 px-4 text-sm font-medium text-black hover:bg-neutral-100"
+                        >
+                          <HugeiconsIcon icon={RefreshIcon} size={16} strokeWidth={1.75} />
+                          <span>{whatsappScanning ? "Scanning..." : "Scan"}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          disabled={whatsappSendingAll || whatsappScanning}
+                          onClick={() => void handleSendAllPendingWhatsapp()}
+                          className="h-10 gap-2 rounded-xl bg-[#D14309] px-5 text-sm font-semibold text-white shadow-none hover:bg-[#B83906]"
+                        >
+                          <HugeiconsIcon icon={WhatsappIcon} size={16} strokeWidth={1.75} />
+                          <span>{whatsappSendingAll ? "Sending..." : "Send"}</span>
+                        </Button>
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {whatsappPending ? (
+                      whatsappPending.totalPending > 0 ? (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                            <span className="rounded-full bg-[#FFF2E0] px-3 py-1 text-[#9B451C]">
+                              Total Unsent: {whatsappPending.totalPending}
+                            </span>
+                            <span className="rounded-full bg-neutral-100 px-3 py-1 text-neutral-700">
+                              Booking: {whatsappPending.pendingBookingCount}
+                            </span>
+                            <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">
+                              Paid Receipt: {whatsappPending.pendingReceiptCount}
+                            </span>
+                          </div>
+                          <div className="max-h-60 divide-y divide-neutral-100 overflow-y-auto rounded-xl border border-neutral-200">
+                            {whatsappPending.items.map((item) => (
+                              <div
+                                key={item.bookingId}
+                                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                              >
+                                <div>
+                                  <p className="font-semibold text-black">
+                                    {item.name || `Order #${item.bookingId}`} · {item.phoneNo}
+                                  </p>
+                                  <p className="text-[11px] text-neutral-500">
+                                    Order #{item.bookingId} · {item.packCount} {item.packCount === 1 ? "pack" : "packs"}
+                                  </p>
+                                </div>
+                                <div className="flex gap-1.5">
+                                  {item.needsBooking && (
+                                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800">
+                                      Booking
+                                    </span>
+                                  )}
+                                  {item.needsReceipt && (
+                                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+                                      Paid Receipt
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="rounded-xl bg-emerald-50/70 px-4 py-3 text-xs font-medium text-emerald-700">
+                          All booking and paid receipt WhatsApp messages have been sent.
+                        </p>
+                      )
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-4 text-center text-xs text-neutral-500">
+                        Click &ldquo;Send&rdquo; (or &ldquo;Scan&rdquo;) to check how many unsent messages and numbers are waiting.
+                      </p>
                     )}
                   </CardContent>
                 </Card>

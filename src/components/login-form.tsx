@@ -234,7 +234,7 @@ export function LoginForm() {
           alt="Sheikh Fareed Auliya Da'wa College, Odamala"
           fill
           priority
-          sizes="100vw"
+          sizes="(max-width: 639px) calc(100vw - 32px), 1px"
           className="object-cover object-center"
         />
         <Link

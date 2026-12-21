@@ -95,3 +95,37 @@ export function sendWhatsappMessage(input: {
     body: JSON.stringify(input),
   });
 }
+
+export interface WhatsappPendingItem {
+  bookingId: number;
+  name: string;
+  phoneNo: string;
+  packCount: number;
+  needsBooking: boolean;
+  needsReceipt: boolean;
+}
+
+export interface WhatsappPendingSummary {
+  pendingBookingCount: number;
+  pendingReceiptCount: number;
+  totalPending: number;
+  items: WhatsappPendingItem[];
+}
+
+export function getPendingWhatsappMessages(): Promise<WhatsappPendingSummary> {
+  return apiRequest<WhatsappPendingSummary>("/api/whatsapp/pending");
+}
+
+export function sendPendingWhatsappMessages(): Promise<{
+  totalScanned: number;
+  sentCount: number;
+  failedCount: number;
+}> {
+  return apiRequest<{
+    totalScanned: number;
+    sentCount: number;
+    failedCount: number;
+  }>("/api/whatsapp/send-pending", {
+    method: "POST",
+  });
+}

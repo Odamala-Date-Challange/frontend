@@ -330,7 +330,7 @@ export function StudentDashboardView() {
             alt="Sheikh Fareed Auliya Da'wa College, Odamala"
             fill
             priority
-            sizes="100vw"
+            sizes="(max-width: 767px) calc(100vw - 24px), 1px"
             className="object-cover object-center"
           />
         </div>
