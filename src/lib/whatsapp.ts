@@ -62,6 +62,15 @@ export function connectWhatsapp(refresh = false): Promise<WhatsappStatusResponse
   });
 }
 
+export function requestWhatsappPairingCode(
+  phoneNumber: string,
+): Promise<{ pairingCode: string | null } & WhatsappStatusResponse> {
+  return apiRequest<{ pairingCode: string | null } & WhatsappStatusResponse>("/api/whatsapp/pair-code", {
+    method: "POST",
+    body: JSON.stringify({ phoneNumber }),
+  });
+}
+
 export function stopWhatsappConnection(): Promise<WhatsappStatusResponse> {
   return apiRequest<WhatsappStatusResponse>("/api/whatsapp/stop", {
     method: "POST",

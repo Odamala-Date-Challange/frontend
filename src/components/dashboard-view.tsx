@@ -59,6 +59,7 @@ import {
   getPendingWhatsappMessages,
   getWhatsappStatus,
   getWhatsappTemplate,
+  requestWhatsappPairingCode,
   saveWhatsappTemplate,
   sendPendingWhatsappMessages,
   sendWhatsappMessage,
@@ -133,6 +134,9 @@ export function DashboardView() {
   const [whatsappPending, setWhatsappPending] = useState<WhatsappPendingSummary | null>(null);
   const [whatsappScanning, setWhatsappScanning] = useState(false);
   const [whatsappSendingAll, setWhatsappSendingAll] = useState(false);
+  const [whatsappPairPhone, setWhatsappPairPhone] = useState("");
+  const [whatsappPairCode, setWhatsappPairCode] = useState<string | null>(null);
+  const [whatsappPairLoading, setWhatsappPairLoading] = useState(false);
 
   useEffect(() => {
     let isActive = true;
@@ -299,6 +303,7 @@ export function DashboardView() {
 
   async function handleRefreshQr() {
     setWhatsappLoading(true);
+    setWhatsappPairCode(null);
     try {
       const next = await connectWhatsapp(true);
       setWhatsappStatus(next);
@@ -307,6 +312,30 @@ export function DashboardView() {
       toast.error(error instanceof Error ? error.message : "Could not refresh WhatsApp QR code.");
     } finally {
       setWhatsappLoading(false);
+    }
+  }
+
+  async function handleRequestPairCode(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!whatsappPairPhone.trim()) {
+      toast.error("Enter your WhatsApp phone number first.");
+      return;
+    }
+    setWhatsappPairLoading(true);
+    setWhatsappPairCode(null);
+    try {
+      const result = await requestWhatsappPairingCode(whatsappPairPhone.trim());
+      setWhatsappStatus(result);
+      if (result.pairingCode) {
+        setWhatsappPairCode(result.pairingCode);
+        toast.success("Pairing code generated! Enter it in WhatsApp.");
+      } else if (result.status === "connected") {
+        toast.success("WhatsApp is already connected!");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not generate pairing code.");
+    } finally {
+      setWhatsappPairLoading(false);
     }
   }
 
@@ -2208,6 +2237,44 @@ export function DashboardView() {
                             </span>
                           </Button>
                         </div>
+
+                        <form
+                          onSubmit={handleRequestPairCode}
+                          className="space-y-2.5 rounded-xl border border-neutral-200 bg-neutral-50/70 p-3.5"
+                        >
+                          <p className="text-xs font-bold text-black">
+                            Or link with Phone Number (No QR needed)
+                          </p>
+                          <p className="text-[11px] text-neutral-600">
+                            In WhatsApp: <strong>Linked Devices → Link a Device → Link with phone number instead</strong>.
+                          </p>
+                          <div className="flex flex-col gap-2 sm:flex-row">
+                            <Input
+                              type="tel"
+                              value={whatsappPairPhone}
+                              onChange={(event) => setWhatsappPairPhone(event.target.value)}
+                              placeholder="WhatsApp number (e.g. 919876543210)"
+                              className="h-10 flex-1 rounded-xl border-neutral-200 bg-white text-sm"
+                            />
+                            <Button
+                              type="submit"
+                              disabled={whatsappPairLoading}
+                              className="h-10 rounded-xl bg-[#D14309] px-4 text-xs font-semibold text-white shadow-none hover:bg-[#B83906]"
+                            >
+                              {whatsappPairLoading ? "Getting code..." : "Get Code"}
+                            </Button>
+                          </div>
+                          {whatsappPairCode && (
+                            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center">
+                              <p className="text-[11px] font-medium text-emerald-800">
+                                Enter this code on your phone:
+                              </p>
+                              <p className="mt-1 font-mono text-2xl font-bold tracking-[0.2em] text-emerald-900">
+                                {whatsappPairCode}
+                              </p>
+                            </div>
+                          )}
+                        </form>
                       </div>
 
                       <div className="flex flex-col items-center justify-center rounded-2xl border border-neutral-200 bg-neutral-50/70 p-6">
