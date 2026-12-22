@@ -243,6 +243,7 @@ export function DashboardView() {
     if (activeTab !== "whatsapp" || !session?.isAdmin) return;
     let isActive = true;
     let previousStatus: WhatsappStatusResponse["status"] | null = null;
+    let timer: number | undefined;
 
     const syncWhatsapp = async (autoConnectIfDisconnected: boolean) => {
       try {
@@ -261,6 +262,11 @@ export function DashboardView() {
         if (isActive && autoConnectIfDisconnected) {
           toast.error(error instanceof Error ? error.message : "Could not check WhatsApp status.");
         }
+      } finally {
+        if (isActive) {
+          const delayMs = previousStatus === "connected" ? 15000 : 3000;
+          timer = window.setTimeout(() => void syncWhatsapp(false), delayMs);
+        }
       }
     };
 
@@ -278,13 +284,9 @@ export function DashboardView() {
       }
     })();
 
-    const interval = window.setInterval(() => {
-      void syncWhatsapp(false);
-    }, 2500);
-
     return () => {
       isActive = false;
-      window.clearInterval(interval);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [activeTab, session?.isAdmin]);
 
@@ -418,13 +420,20 @@ export function DashboardView() {
         toast.error(`Found ${scanned.totalPending} unsent message(s), but WhatsApp is not connected yet. Scan the QR code first.`);
         return;
       }
-      const result = await sendPendingWhatsappMessages();
-      const remaining = await getPendingWhatsappMessages();
-      setWhatsappPending(remaining);
-      if (result.failedCount > 0) {
-        toast.error(`Sent ${result.sentCount} message(s), ${result.failedCount} failed.`);
-      } else {
-        toast.success(`Sent ${result.sentCount} pending WhatsApp message(s)!`);
+      await sendPendingWhatsappMessages();
+      toast.success(`Sending ${scanned.totalPending} pending message(s) in background...`);
+      for (let attempt = 0; attempt < 90; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const remaining = await getPendingWhatsappMessages();
+        setWhatsappPending(remaining);
+        if (!remaining.sendingPending || remaining.totalPending === 0) {
+          toast.success(
+            remaining.totalPending === 0
+              ? "All pending WhatsApp messages sent!"
+              : `Finished batch (${remaining.totalPending} remaining).`
+          );
+          break;
+        }
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not send pending WhatsApp messages.");

@@ -118,6 +118,7 @@ export interface WhatsappPendingSummary {
   pendingBookingCount: number;
   pendingReceiptCount: number;
   totalPending: number;
+  sendingPending?: boolean;
   items: WhatsappPendingItem[];
 }
 
@@ -126,14 +127,14 @@ export function getPendingWhatsappMessages(): Promise<WhatsappPendingSummary> {
 }
 
 export function sendPendingWhatsappMessages(): Promise<{
+  started: boolean;
   totalScanned: number;
-  sentCount: number;
-  failedCount: number;
+  sendingPending: boolean;
 }> {
   return apiRequest<{
+    started: boolean;
     totalScanned: number;
-    sentCount: number;
-    failedCount: number;
+    sendingPending: boolean;
   }>("/api/whatsapp/send-pending", {
     method: "POST",
   });
